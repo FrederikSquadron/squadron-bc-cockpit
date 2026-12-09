@@ -1,0 +1,42 @@
+# Squadron BC-cockpit
+
+Intern webplatform van de BC-afdeling van Squadron: tenants en omgevingen per klant, via de Business Central Admin Center API. Zie [docs/visie.md](docs/visie.md) en [docs/v1-plan.md](docs/v1-plan.md).
+
+Stack: Next.js 16 (App Router, TypeScript), MSAL Node (Entra ID), Postgres (Neon) met Drizzle, Tailwind CSS. Gehost op Vercel.
+
+## Lokaal opstarten
+
+1. Node 24 en pnpm.
+2. `pnpm install`
+3. Kopieer `.env.example` naar `.env.local` en vul alle waarden in (uitleg staat in het bestand).
+4. `pnpm db:migrate` om de tabellen aan te maken.
+5. `pnpm dev` en open http://localhost:3000
+
+## Scripts
+
+| Script | Doel |
+|---|---|
+| `pnpm dev` | Ontwikkelserver |
+| `pnpm build` / `pnpm start` | Productiebuild / starten |
+| `pnpm lint`, `pnpm typecheck`, `pnpm test` | ESLint, TypeScript, Vitest |
+| `pnpm db:generate` | Migratie genereren na een wijziging in `src/server/db/schema.ts` |
+| `pnpm db:migrate` | Migraties uitvoeren op de database uit `.env.local` |
+
+Migraties draaien (voorlopig) niet automatisch bij een deploy: voer `pnpm db:migrate` uit tegen de productiedatabase na een schemawijziging.
+
+## Structuur
+
+```
+src/app/          interface (Nederlands); route handlers onder api/auth
+src/server/       servercode: config (env), auth (MSAL, sessies), db (Drizzle)
+src/proxy.ts      stuurt bezoekers zonder sessiecookie naar /login
+drizzle/          SQL-migraties
+```
+
+Logica voor Microsoft-API's en de database staat in `src/server/` en blijft los van de interface, zodat een latere verhuis naar Azure mogelijk blijft.
+
+## App registration (Entra ID)
+
+- Platform **Web**, redirect-URI's `http://localhost:3000/api/auth/callback` en `https://<productie-url>/api/auth/callback`
+- Multi-tenant, client secret, Microsoft Graph `User.Read` (gedelegeerd)
+- Aanmelden kan alleen met een account van de Squadron-tenant (`AUTH_ENTRA_TENANT_ID`); gasten en andere tenants worden geweigerd
