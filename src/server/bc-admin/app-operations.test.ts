@@ -2,8 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/auth/tokens", () => ({ acquireDelegatedToken: vi.fn() }));
 
-const { appUpdateBody, isScheduled, parseAppOperation, parseSingleOperation } =
-  await import("./app-operations");
+const {
+  appUpdateBody,
+  isScheduled,
+  parseAppOperation,
+  parseSingleOperation,
+  parseUninstallRequirements,
+} = await import("./app-operations");
 const { scheduleUpdateBody } = await import("./updates");
 const { BcAdminError } = await import("./client");
 
@@ -72,5 +77,74 @@ describe("scheduleUpdateBody", () => {
 
   it("only selects a planned version", () => {
     expect(scheduleUpdateBody(null)).toEqual({ selected: true });
+  });
+});
+
+describe("parseUninstallRequirements", () => {
+  it("reads the dependent apps, with appId or id", () => {
+    expect(
+      parseUninstallRequirements({
+        value: [
+          {
+            appId: "6DA8DD2F-E698-461F-9147-8E404244DD85",
+            name: "Continia Document Capture",
+            publisher: "Continia Software",
+            version: "27.1.0.0",
+            type: "Global",
+          },
+          { id: "4b915d7e-c02a-435f-85ab-649086c1e002", name: "", type: "PTE" },
+        ],
+      }),
+    ).toEqual([
+      {
+        appId: "6da8dd2f-e698-461f-9147-8e404244dd85",
+        name: "Continia Document Capture",
+        publisher: "Continia Software",
+        type: "Global",
+      },
+      {
+        appId: "4b915d7e-c02a-435f-85ab-649086c1e002",
+        name: "4b915d7e-c02a-435f-85ab-649086c1e002",
+        publisher: null,
+        type: "PTE",
+      },
+    ]);
+  });
+
+  it("reads the live shape: requirements, with appType as the app type", () => {
+    expect(
+      parseUninstallRequirements({
+        requirements: [
+          {
+            appId: "99DBD904-6717-4216-8B24-1DDA2F2988F7",
+            name: "Casier BI",
+            publisher: "Squadron BV",
+            version: "1.0.0.33",
+            appType: "tenant",
+            type: "uninstall",
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        appId: "99dbd904-6717-4216-8b24-1dda2f2988f7",
+        name: "Casier BI",
+        publisher: "Squadron BV",
+        type: "tenant",
+      },
+    ]);
+  });
+
+  it("accepts no dependents in several forms", () => {
+    expect(parseUninstallRequirements(null)).toEqual([]);
+    expect(parseUninstallRequirements([])).toEqual([]);
+    expect(parseUninstallRequirements({ value: null })).toEqual([]);
+    expect(parseUninstallRequirements({ value: [] })).toEqual([]);
+    expect(parseUninstallRequirements({ requirements: [] })).toEqual([]);
+  });
+
+  it("rejects unexpected shapes and shows what came back", () => {
+    expect(() => parseUninstallRequirements({ value: [{ name: "x" }] })).toThrow(BcAdminError);
+    expect(() => parseUninstallRequirements({ apps: [] })).toThrow('{"apps":[]}');
   });
 });

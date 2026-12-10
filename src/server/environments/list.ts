@@ -2,6 +2,7 @@ import "server-only";
 import { and, count, eq, ilike, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/server/db/client";
+import { escapeLike } from "@/server/db/like";
 import { isGuid } from "@/server/customers/validation";
 import { customers, environmentApps, environments, tenants } from "@/server/db/schema";
 import { withoutDetailsFilters, type EnvironmentFilters } from "./filters";
@@ -28,10 +29,6 @@ export type EnvironmentListRow = {
   customerId: string;
   customerName: string;
 };
-
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
 
 function filterConditions(filters: EnvironmentFilters): SQL | undefined {
   const conditions: (SQL | undefined)[] = [];

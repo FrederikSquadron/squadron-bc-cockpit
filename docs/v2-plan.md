@@ -63,7 +63,7 @@ Vastgesteld bij het testen (wijkt af van de documentatie): geïnstalleerde apps 
 2. Update-informatie en updatevenster ophalen; extra filters in de omgevingenlijst (klaar)
 3. Acties per omgeving op de detailpagina: één app of alle apps bijwerken, annuleren, de BC-update plannen, statusopvolging en recente acties. Rechten via GDAP getest (klaar)
 4. Selectie in de omgevingenlijst, bulkactie "BC-update plannen" (beide manieren) en run-historiek met opnieuw proberen (klaar)
-5. Updatevenster instellen per omgeving ("Wijzigen" op de detailpagina)
+5. Updatevenster instellen per omgeving ("Wijzigen" op de detailpagina) (klaar)
 
 Na elke stap: kort samenvatten wat er gebouwd is en wat getest moet worden.
 

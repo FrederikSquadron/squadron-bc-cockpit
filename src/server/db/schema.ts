@@ -5,6 +5,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -160,10 +161,47 @@ export const environmentApps = pgTable(
   ],
 );
 
+/** A named group of AppSource apps that belong together, e.g. "Continia Document Capture". */
+export const addOns = pgTable(
+  "add_on",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description"),
+    ...auditColumns,
+  },
+  (table) => [uniqueIndex("add_on_name_lower_uq").on(sql`lower(${table.name})`)],
+);
+
+/**
+ * An app of an add-on. An app can belong to several add-ons (e.g. Continia Core). Name
+ * and publisher are a snapshot, so the catalog stays readable when no environment has
+ * the app anymore.
+ */
+export const addOnApps = pgTable(
+  "add_on_app",
+  {
+    addOnId: uuid("add_on_id")
+      .notNull()
+      .references(() => addOns.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").notNull(),
+    name: text("name").notNull(),
+    publisher: text("publisher").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    addedBy: text("added_by").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.addOnId, table.appId] }),
+    index("add_on_app_app_id_idx").on(table.appId),
+  ],
+);
+
 export type Customer = typeof customers.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;
 export type Environment = typeof environments.$inferSelect;
 export type EnvironmentApp = typeof environmentApps.$inferSelect;
+export type AddOn = typeof addOns.$inferSelect;
+export type AddOnApp = typeof addOnApps.$inferSelect;
 
 /**
  * Server-side user sessions. The browser only holds a random session ID;

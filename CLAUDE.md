@@ -6,7 +6,8 @@ Squadron BC-cockpit is een intern webplatform voor de Business Central-afdeling 
 ## Documentatie
 - `docs/visie.md`: volledige productvisie en alle geplande features
 - `docs/v1-plan.md`: scope en opbouw van de eerste versie (afgerond)
-- `docs/v2-plan.md`: scope en opbouw van versie 2 (hier werken we nu aan)
+- `docs/v2-plan.md`: scope en opbouw van versie 2 (afgerond)
+- `docs/v3-plan.md`: scope en opbouw van versie 3 (hier werken we nu aan)
 - `README.md`: lokaal opstarten, scripts en projectstructuur
 - @AGENTS.md: Next.js 16 wijkt af van oudere versies (o.a. `proxy.ts` i.p.v. middleware, Cache Components); lees eerst de docs in `node_modules/next/dist/docs/`
 

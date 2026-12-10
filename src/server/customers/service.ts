@@ -1,6 +1,7 @@
 import "server-only";
 import { and, count, eq, ilike, inArray, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
+import { escapeLike } from "@/server/db/like";
 import { isForeignKeyViolation, uniqueViolation } from "@/server/db/errors";
 import { customers, tenants } from "@/server/db/schema";
 import {
@@ -27,10 +28,6 @@ const TENANT_NOT_FOUND = "Deze tenant bestaat niet (meer).";
 const CUSTOMER_HAS_TENANTS = "Verwijder eerst de tenants van deze klant.";
 
 const byLowerName = sql`lower(${customers.name})`;
-
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
 
 // ---------- Queries ----------
 
