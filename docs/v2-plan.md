@@ -49,7 +49,7 @@ Aandachtspunten uit de documentatie:
 - **Bevestigingsscherm** voor elke bulkactie: aantal omgevingen en klanten, productie en sandbox apart geteld, en een extra vinkje "Ik bevestig de productieomgevingen" als er productie bij zit.
 - **Veilige standaard**: app-updates standaard in het updatevenster van de omgeving (meteen uitvoeren is een bewuste keuze in het bevestigingsscherm), afhankelijkheden mee bijwerken (zoals het beheercentrum standaard doet), geen previewversies.
 - **Pakketjes**: bulkacties lopen zoals "Alles vernieuwen" in v1: de browser stuurt kleine pakketjes, de server verwerkt die parallel, en elke aanvraag blijft kort. De run en de status per omgeving staan in de database, zodat een onderbroken run zichtbaar blijft en hervat kan worden.
-- **Wie mag bulkacties starten**: nog te beslissen, zie hieronder.
+- **Wie mag bulkacties starten**: iedereen die kan aanmelden; BC controleert per klant de rechten. Later eventueel te verfijnen met een Entra-groep of app-rol.
 
 ## Voorgestelde volgorde
 1. Apps en beschikbare updates ophalen per omgeving, en de omgevingsdetailpagina
@@ -64,9 +64,7 @@ Na elke stap: kort samenvatten wat er gebouwd is en wat getest moet worden.
 Je kunt over alle klanten filteren op "AppSource-update beschikbaar", die omgevingen selecteren, de updates in bulk starten in het updatevenster, het resultaat per omgeving volgen in de run-historiek en mislukte omgevingen opnieuw proberen. Voor een selectie kun je de geplande BC-update naar een andere datum verschuiven.
 
 ## Beslissingen
+- **Bulkacties starten**: voorlopig mag iedereen die kan aanmelden dat. Later eventueel verfijnen met een Entra-groep of app-rol (bv. "Cockpit-operator").
 - **App-updates**: standaard in het updatevenster van de omgeving, met de optie om ze meteen uit te voeren.
 - **Statusopvolging**: beide. De run-historiek volgt de status vanzelf op zolang de pagina open staat, en heeft daarnaast een knop "Status vernieuwen".
 - **Vernieuwen**: je kiest zelf: alleen omgevingen, alleen details (apps, updates, updatevenster), of alles samen. De limieten van de Admin Center API zijn nog na te kijken.
-
-## Nog te beslissen
-- **Wie mag bulkacties starten?** Iedereen die kan aanmelden (BC controleert de rechten toch), of enkel leden van een Entra-groep of app-rol, bv. "Cockpit-operator"? Ten laatste te beslissen voor stap 4.
