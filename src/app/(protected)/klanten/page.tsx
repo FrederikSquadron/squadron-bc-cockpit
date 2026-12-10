@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Input, LinkButton } from "@/components/ui";
+import { environmentListHref } from "@/lib/links";
 import { requireUser } from "@/server/auth/session";
 import { listCustomers } from "@/server/customers/service";
 
@@ -60,6 +61,7 @@ async function CustomerList({ searchParams }: Pick<PageProps<"/klanten">, "searc
                 <th className="px-4 py-2 font-medium">Naam</th>
                 <th className="px-4 py-2 font-medium">Jira-sleutel</th>
                 <th className="px-4 py-2 text-right font-medium">Tenants</th>
+                <th className="px-4 py-2 text-right font-medium">Omgevingen</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -72,6 +74,36 @@ async function CustomerList({ searchParams }: Pick<PageProps<"/klanten">, "searc
                   </td>
                   <td className="px-4 py-2 font-mono text-zinc-700">{customer.jiraKey ?? "—"}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{customer.tenantCount}</td>
+                  <td className="px-4 py-2 text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      {customer.failedSyncCount > 0 && (
+                        <span
+                          className="rounded bg-red-50 px-1.5 py-0.5 text-xs text-red-800"
+                          title="De laatste ophaling van minstens één tenant is mislukt"
+                        >
+                          fout
+                        </span>
+                      )}
+                      {customer.neverSyncedCount > 0 && (
+                        <span
+                          className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900"
+                          title="Minstens één tenant is nog nooit opgehaald"
+                        >
+                          nooit opgehaald
+                        </span>
+                      )}
+                      {customer.environmentCount > 0 ? (
+                        <Link
+                          href={environmentListHref({ klant: customer.id })}
+                          className="tabular-nums hover:underline"
+                        >
+                          {customer.environmentCount}
+                        </Link>
+                      ) : (
+                        <span className="text-zinc-400 tabular-nums">0</span>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

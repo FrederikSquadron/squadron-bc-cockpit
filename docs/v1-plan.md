@@ -1,5 +1,20 @@
 # Squadron BC-cockpit – plan versie 1
 
+## Stand van zaken (10/12/2026)
+Alle vijf stappen zijn gebouwd en getest (lokaal en op Vercel); het criterium onder "Klaar wanneer" is gehaald.
+
+Afwijkingen en aanvullingen op het plan:
+- Klanten en tenants kunnen ook geïmporteerd worden uit de GDAP-relaties (Microsoft Graph).
+- De Environment-tabel bewaart naast de velden uit het datamodel ook ring, locatie, web-URL, updatevensters en het volledige API-antwoord (jsonb). Een tenant onthoudt wanneer en met welk resultaat de omgevingen laatst opgehaald zijn.
+- Ontbreekt de consent in een klanttenant, dan toont de klantpagina een link om die te geven; daarna worden de omgevingen meteen opgehaald.
+- "Alles vernieuwen" verwerkt de tenants in pakketjes van 3 (parallel op de server), zodat geen enkele aanvraag lang duurt.
+
+Openstaande punten:
+- **Consent per klant**: nu moet de app in elke klanttenant apart toestemming krijgen. Op grote schaal is de app in de AdminAgents-groep plaatsen (pre-consent) te bekijken.
+- **Migraties** draaien niet automatisch bij een deploy (zie README).
+- **GDAP-rollen**: wie omgevingen ophaalt, heeft per klant een rol met Business Central-beheerrechten nodig; dat beheer gebeurt buiten de cockpit.
+
+
 ## Doel van versie 1
 Aantonen dat aanmelden en het uitlezen van klantomgevingen via GDAP werkt, met een bruikbare omgevingenlijst over alle klanten heen. Versie 1 is alleen-lezen.
 

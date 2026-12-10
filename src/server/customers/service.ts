@@ -39,7 +39,19 @@ export type CustomerListItem = {
   name: string;
   jiraKey: string | null;
   tenantCount: number;
+  environmentCount: number;
+  /** Tenants whose environments were never fetched. */
+  neverSyncedCount: number;
+  /** Tenants whose last fetch failed. */
+  failedSyncCount: number;
 };
+
+// Correlated subqueries: one row per customer without multiplying joins. Written with
+// explicit aliases because Drizzle leaves column names unqualified in single-table selects.
+const tenantCount = sql<number>`(select count(*) from tenant t where t.customer_id = customer.id)`;
+const environmentCount = sql<number>`(select count(*) from environment e inner join tenant t on t.id = e.tenant_id where t.customer_id = customer.id)`;
+const neverSyncedCount = sql<number>`(select count(*) from tenant t where t.customer_id = customer.id and t.last_sync_at is null)`;
+const failedSyncCount = sql<number>`(select count(*) from tenant t where t.customer_id = customer.id and t.last_sync_status = 'error')`;
 
 export async function listCustomers(search?: string): Promise<CustomerListItem[]> {
   const term = search?.trim();
@@ -48,12 +60,13 @@ export async function listCustomers(search?: string): Promise<CustomerListItem[]
       id: customers.id,
       name: customers.name,
       jiraKey: customers.jiraKey,
-      tenantCount: count(tenants.id),
+      tenantCount: tenantCount.mapWith(Number),
+      environmentCount: environmentCount.mapWith(Number),
+      neverSyncedCount: neverSyncedCount.mapWith(Number),
+      failedSyncCount: failedSyncCount.mapWith(Number),
     })
     .from(customers)
-    .leftJoin(tenants, eq(tenants.customerId, customers.id))
     .where(term ? ilike(customers.name, `%${escapeLike(term)}%`) : undefined)
-    .groupBy(customers.id)
     .orderBy(byLowerName);
 }
 

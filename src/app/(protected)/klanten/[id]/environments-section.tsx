@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { Card } from "@/components/ui";
 import { statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
 import { formatDateTime } from "@/lib/format";
+import { environmentListHref } from "@/lib/links";
 import type { Environment, Tenant } from "@/server/db/schema";
 import { describeSyncError } from "@/server/environments/errors";
 import { syncCustomerAction, syncTenantAction } from "../actions";
@@ -25,12 +27,22 @@ export function EnvironmentsSection({
     <Card
       title="Business Central-omgevingen"
       actions={
-        tenants.length > 1 ? (
-          <SyncButton
-            action={syncCustomerAction.bind(null, customerId)}
-            label="Alles vernieuwen"
-            showTenantNames
-          />
+        tenants.length > 0 ? (
+          <div className="flex items-start gap-3">
+            <Link
+              href={environmentListHref({ klant: customerId })}
+              className="py-1.5 text-sm text-zinc-600 hover:underline"
+            >
+              Bekijk in omgevingenlijst
+            </Link>
+            {tenants.length > 1 && (
+              <SyncButton
+                action={syncCustomerAction.bind(null, customerId)}
+                label="Alles vernieuwen"
+                showTenantNames
+              />
+            )}
+          </div>
         ) : undefined
       }
     >

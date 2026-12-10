@@ -89,6 +89,14 @@ async function CustomerDetail({
         </LinkButton>
       </div>
 
+      <EnvironmentsSection
+        customerId={customer.id}
+        tenants={customer.tenants}
+        environmentsByTenant={environmentsByTenant}
+        consentUrls={consentUrls}
+        autoSyncTenantId={autoSyncTenantId}
+      />
+
       <Card title={`Tenants (${customer.tenants.length})`}>
         {customer.tenants.length === 0 ? (
           <p className="text-sm text-zinc-600">Deze klant heeft nog geen tenants.</p>
@@ -123,14 +131,6 @@ async function CustomerDetail({
           </div>
         )}
       </Card>
-
-      <EnvironmentsSection
-        customerId={customer.id}
-        tenants={customer.tenants}
-        environmentsByTenant={environmentsByTenant}
-        consentUrls={consentUrls}
-        autoSyncTenantId={autoSyncTenantId}
-      />
 
       <Card title="Tenant toevoegen">
         <AddTenantForm action={addTenantAction.bind(null, customer.id)} />

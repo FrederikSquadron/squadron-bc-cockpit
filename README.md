@@ -4,6 +4,12 @@ Intern webplatform van de BC-afdeling van Squadron: tenants en omgevingen per kl
 
 Stack: Next.js 16 (App Router, TypeScript), MSAL Node (Entra ID), Postgres (Neon) met Drizzle, Tailwind CSS. Gehost op Vercel.
 
+## Wat het doet (versie 1, alleen-lezen)
+
+- **Klanten** (`/klanten`): klanten en hun tenants beheren, of importeren uit de GDAP-relaties van Squadron. De lijst toont per klant het aantal omgevingen en of er tenants nog nooit of zonder succes opgehaald zijn.
+- **Klantpagina**: omgevingen per tenant ophalen via de Admin Center API (gedelegeerd, met je eigen account), foutmeldingen per tenant en een link om consent te geven in de klanttenant.
+- **Omgevingen** (`/omgevingen`): alle omgevingen van alle klanten, met filters op klant, type, versie, land en status (in de URL, dus deelbaar) en "Alles vernieuwen".
+
 ## Lokaal opstarten
 
 1. Node 24 en pnpm.

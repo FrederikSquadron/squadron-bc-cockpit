@@ -67,6 +67,15 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
         scopeLabel={filteredCustomer ? `klant ${filteredCustomer.name}` : "alle klanten"}
       />
 
+      {filteredCustomer && (
+        <p className="text-sm text-zinc-700">
+          Klant: <span className="font-medium">{filteredCustomer.name}</span> ·{" "}
+          <Link href={`/klanten/${filteredCustomer.id}`} className="hover:underline">
+            naar klantpagina
+          </Link>
+        </p>
+      )}
+
       <AttentionNotice neverSynced={attention.neverSynced} failed={attention.failed} />
 
       <p className="text-sm text-zinc-600">
