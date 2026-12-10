@@ -18,7 +18,9 @@ import { describeSyncError } from "@/server/environments/errors";
 import { getEnvironmentDetail } from "@/server/environments/list";
 import { isGaTarget } from "@/server/runs/schedule";
 import {
+  ALL_ACTIONS_LIMIT,
   APP_UPDATE_BATCH,
+  countEnvironmentActions,
   listRecentEnvironmentActions,
   openOperationStatusByApp,
 } from "@/server/runs/service";
@@ -50,10 +52,14 @@ async function EnvironmentDetail({
 }: Pick<PageProps<"/omgevingen/[id]">, "params" | "searchParams">) {
   await requireUser();
   const { id } = await params;
-  const { updates } = await searchParams;
-  const [detail, recentActions, openOperations] = await Promise.all([
+  const { updates, acties } = await searchParams;
+  const showAllActions = acties === "alle";
+  const [detail, recentActions, actionCount, openOperations] = await Promise.all([
     getEnvironmentDetail(id),
-    listRecentEnvironmentActions(id),
+    showAllActions
+      ? listRecentEnvironmentActions(id, ALL_ACTIONS_LIMIT)
+      : listRecentEnvironmentActions(id),
+    countEnvironmentActions(id),
     openOperationStatusByApp(id),
   ]);
   if (!detail) notFound();
@@ -207,6 +213,9 @@ async function EnvironmentDetail({
 
       <RecentActions
         actions={recentActions}
+        total={actionCount}
+        showAll={showAllActions}
+        pagePath={`/omgevingen/${env.id}`}
         environmentId={actionEnvironment ? actionEnvironment.id : null}
       />
     </>

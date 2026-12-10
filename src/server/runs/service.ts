@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { isUpdateInProgress } from "@/lib/environment-labels";
 import { withDelegatedTokens, type TokenAcquirer } from "@/server/auth/tokens";
 import type { CurrentUser } from "@/server/auth/session";
@@ -607,10 +607,25 @@ export type RecentAction = {
   errorMessage: string | null;
 };
 
+/** Rows shown by default in "Recente acties". */
+export const RECENT_ACTIONS_LIMIT = 20;
+/** Upper bound for "show all", so one environment can't load an unbounded history. */
+export const ALL_ACTIONS_LIMIT = 1000;
+
+/** Number of logged actions (items) on one environment. */
+export async function countEnvironmentActions(environmentId: string): Promise<number> {
+  if (!isGuid(environmentId)) return 0;
+  const [row] = await db()
+    .select({ value: count() })
+    .from(bulkRunItems)
+    .where(eq(bulkRunItems.environmentId, environmentId));
+  return row?.value ?? 0;
+}
+
 /** The latest actions on one environment, newest first. */
 export async function listRecentEnvironmentActions(
   environmentId: string,
-  limit = 20,
+  limit = RECENT_ACTIONS_LIMIT,
 ): Promise<RecentAction[]> {
   if (!isGuid(environmentId)) return [];
   return db()
