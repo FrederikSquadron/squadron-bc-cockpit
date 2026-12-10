@@ -1,34 +1,78 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Card, LinkButton } from "@/components/ui";
+import { Alert, Card, LinkButton } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
+import { adminConsentUrl } from "@/server/auth/admin-consent";
+import { redirectUri } from "@/server/auth/msal";
 import { requireUser } from "@/server/auth/session";
+import { BC_ADMIN_SCOPE } from "@/server/bc-admin/client";
+import { env } from "@/server/config/env";
 import { getCustomerWithTenants } from "@/server/customers/service";
+import { listEnvironmentsByTenant } from "@/server/environments/service";
 import { addTenantAction, deleteTenantAction, renameTenantAction } from "../actions";
 import { AddTenantForm, TenantRow } from "../tenant-forms";
+import { EnvironmentsSection } from "./environments-section";
 
-export default function CustomerPage({ params }: PageProps<"/klanten/[id]">) {
+export default function CustomerPage({ params, searchParams }: PageProps<"/klanten/[id]">) {
   return (
     <div className="space-y-6">
       <Link href="/klanten" className="text-sm text-zinc-600 hover:underline">
         ← Alle klanten
       </Link>
       <Suspense fallback={<p className="text-sm text-zinc-500">Klant laden…</p>}>
-        <CustomerDetail params={params} />
+        <CustomerDetail params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function CustomerDetail({ params }: Pick<PageProps<"/klanten/[id]">, "params">) {
+async function CustomerDetail({
+  params,
+  searchParams,
+}: Pick<PageProps<"/klanten/[id]">, "params" | "searchParams">) {
   await requireUser();
   const { id } = await params;
+  const { consent, consentError, consentTenant } = await searchParams;
   const customer = await getCustomerWithTenants(id);
   if (!customer) notFound();
+  const environmentsByTenant = await listEnvironmentsByTenant(
+    customer.tenants.map((tenant) => tenant.id),
+  );
+  const consentUrls = new Map(
+    customer.tenants.map((tenant) => [
+      tenant.id,
+      adminConsentUrl({
+        entraTenantId: tenant.entraTenantId,
+        clientId: env().AUTH_ENTRA_CLIENT_ID,
+        scope: BC_ADMIN_SCOPE,
+        redirectUri: redirectUri(),
+        returnTo: `/klanten/${customer.id}?consentTenant=${tenant.id}`,
+      }),
+    ]),
+  );
+  // After a successful consent, fetch that tenant's environments right away.
+  const autoSyncTenantId =
+    consent === "ok" && customer.tenants.some((tenant) => tenant.id === consentTenant)
+      ? (consentTenant as string)
+      : undefined;
 
   return (
     <>
+      {consent === "ok" && (
+        <Alert tone="success">
+          Toestemming gegeven in de klanttenant.{" "}
+          {autoSyncTenantId
+            ? "De omgevingen worden nu opgehaald."
+            : "Haal de omgevingen nu opnieuw op."}
+        </Alert>
+      )}
+      {consent === "error" && (
+        <Alert>
+          Toestemming is niet gegeven
+          {typeof consentError === "string" && consentError ? `: ${consentError}` : "."}
+        </Alert>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">{customer.name}</h1>
@@ -79,6 +123,14 @@ async function CustomerDetail({ params }: Pick<PageProps<"/klanten/[id]">, "para
           </div>
         )}
       </Card>
+
+      <EnvironmentsSection
+        customerId={customer.id}
+        tenants={customer.tenants}
+        environmentsByTenant={environmentsByTenant}
+        consentUrls={consentUrls}
+        autoSyncTenantId={autoSyncTenantId}
+      />
 
       <Card title="Tenant toevoegen">
         <AddTenantForm action={addTenantAction.bind(null, customer.id)} />

@@ -14,7 +14,13 @@ import {
 } from "@/server/customers/service";
 import { importTenants } from "@/server/customers/import";
 import { parseImportForm } from "@/server/customers/import-input";
-import type { FormState, ImportState } from "./form-state";
+import { describeSyncError } from "@/server/environments/errors";
+import {
+  syncCustomerEnvironments,
+  syncTenantEnvironments,
+  type SyncResult,
+} from "@/server/environments/service";
+import type { FormState, ImportState, SyncState } from "./form-state";
 
 // Every action verifies the session itself: proxy.ts is only an optimistic check.
 
@@ -103,4 +109,44 @@ export async function deleteTenantAction(customerId: string, tenantId: string, _
   if (!result.ok) return errorState(result);
   refresh();
   return { status: "success" } satisfies FormState;
+}
+
+function toSyncState(results: SyncResult[]): SyncState {
+  return {
+    status: "done",
+    results: results.map((result) =>
+      result.ok
+        ? {
+            tenantName: result.tenantName,
+            ok: true,
+            message:
+              result.count === 1
+                ? "1 omgeving opgehaald."
+                : `${result.count} omgevingen opgehaald.`,
+          }
+        : {
+            tenantName: result.tenantName,
+            ok: false,
+            message: `${describeSyncError(result.failure.code).summary} (${result.failure.code})`,
+          },
+    ),
+  };
+}
+
+export async function syncTenantAction(
+  customerId: string,
+  tenantId: string,
+  _prev: SyncState,
+): Promise<SyncState> {
+  await requireUser();
+  const result = await syncTenantEnvironments(customerId, tenantId);
+  refresh();
+  return toSyncState(result ? [result] : []);
+}
+
+export async function syncCustomerAction(customerId: string, _prev: SyncState): Promise<SyncState> {
+  await requireUser();
+  const results = await syncCustomerEnvironments(customerId);
+  refresh();
+  return toSyncState(results);
 }

@@ -17,3 +17,11 @@ export type ImportState = {
 };
 
 export const initialImportState: ImportState = { status: "idle", results: [] };
+
+/** State of the "fetch environments" buttons. */
+export type SyncState = {
+  status: "idle" | "done";
+  results: { tenantName: string; ok: boolean; message: string }[];
+};
+
+export const initialSyncState: SyncState = { status: "idle", results: [] };

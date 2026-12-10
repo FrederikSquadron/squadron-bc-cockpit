@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/server/auth/tokens", () => {
+  class TokenError extends Error {
+    constructor(
+      readonly code: string,
+      message: string,
+      readonly entraCode?: string,
+    ) {
+      super(message);
+    }
+  }
+  return { TokenError, acquireDelegatedToken: vi.fn() };
+});
+
+const { TokenError } = await import("@/server/auth/tokens");
+const { BcAdminError } = await import("@/server/bc-admin/client");
+const { describeSyncError, isUserSessionFailure, toSyncFailure } = await import("./errors");
+
+describe("toSyncFailure", () => {
+  it("uses the Entra code of a token error", () => {
+    const error = new TokenError("consent_required", "AADSTS65001: no consent", "AADSTS65001");
+    expect(toSyncFailure(error)).toEqual({
+      code: "AADSTS65001",
+      message: "AADSTS65001: no consent",
+    });
+  });
+
+  it("falls back to the token error reason", () => {
+    expect(toSyncFailure(new TokenError("interaction_required", "Sign in")).code).toBe(
+      "token_interaction_required",
+    );
+  });
+
+  it("combines HTTP status and API code", () => {
+    expect(toSyncFailure(new BcAdminError(403, "Unauthorized", "x")).code).toBe(
+      "HTTP_403/Unauthorized",
+    );
+    expect(toSyncFailure(new BcAdminError(401, undefined, "x")).code).toBe("HTTP_401");
+    expect(toSyncFailure(new BcAdminError(0, undefined, "x")).code).toBe("network");
+    expect(toSyncFailure(new BcAdminError(200, "UnexpectedResponse", "x")).code).toBe(
+      "UnexpectedResponse",
+    );
+  });
+
+  it("keeps unknown errors and truncates long messages", () => {
+    const failure = toSyncFailure(new Error("x".repeat(5000)));
+    expect(failure.code).toBe("unknown");
+    expect(failure.message).toHaveLength(1000);
+  });
+});
+
+describe("describeSyncError", () => {
+  it.each([
+    ["AADSTS65001", "consent"],
+    ["token_consent_required", "consent"],
+    ["AADSTS500011", "no_bc"],
+    ["AADSTS50020", "no_access"],
+    ["HTTP_401", "no_access"],
+    ["HTTP_403/Unauthorized", "no_access"],
+    ["token_interaction_required", "signin"],
+    ["network", "unavailable"],
+    ["HTTP_503", "unavailable"],
+    ["AADSTS99999", "other"],
+  ])("classifies %s as %s", (code, kind) => {
+    expect(describeSyncError(code).kind).toBe(kind);
+  });
+});
+
+describe("isUserSessionFailure", () => {
+  it("is true only for sign-in problems", () => {
+    expect(isUserSessionFailure("token_no_session")).toBe(true);
+    expect(isUserSessionFailure("token_interaction_required")).toBe(true);
+    expect(isUserSessionFailure("AADSTS65001")).toBe(false);
+  });
+});

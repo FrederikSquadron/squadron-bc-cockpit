@@ -15,6 +15,13 @@
       "when": 1796903843416,
       "tag": "0001_customers_and_tenants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796905039700,
+      "tag": "0002_environments",
+      "breakpoints": true
     }
   ]
 }
