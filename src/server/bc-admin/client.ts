@@ -82,11 +82,11 @@ export async function bcAdminGet<T>(
 }
 
 /**
- * POST or PATCH to the Admin Center API. Only 429 is retried: then BC certainly didn't
+ * POST, PATCH or PUT to the Admin Center API. Only 429 is retried: then BC certainly didn't
  * process the request. After a 503 or a timeout we can't know, so a write isn't repeated.
  */
 export async function bcAdminSend<T>(
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "PUT",
   path: string,
   entraTenantId: string,
   body: unknown,
@@ -101,7 +101,7 @@ function isRetryable(method: string, status: number): boolean {
 }
 
 async function request(
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "PUT",
   path: string,
   entraTenantId: string,
   body: unknown,

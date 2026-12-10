@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/auth/tokens", () => ({ acquireDelegatedToken: vi.fn() }));
 
-const { parseUpdateSettings, parseUpdatesResponse } = await import("./updates");
+const { parseTimeZones, parseUpdateSettings, parseUpdatesResponse } = await import("./updates");
 const { BcAdminError } = await import("./client");
 
 // Shape as documented for "Get environment update information" (v2.29).
@@ -105,5 +105,31 @@ describe("parseUpdateSettings", () => {
 
   it("rejects unexpected shapes", () => {
     expect(() => parseUpdateSettings("22:00")).toThrow(BcAdminError);
+  });
+});
+
+describe("parseTimeZones", () => {
+  it("reads the documented time zone list", () => {
+    expect(
+      parseTimeZones({
+        value: [
+          {
+            id: "Romance Standard Time",
+            displayName: "(UTC+01:00) Brussels, Copenhagen, Madrid, Paris",
+            currentUtcOffset: "+01:00",
+            supportsDaylightSavingTime: true,
+            isCurrentlyDaylightSavingTime: false,
+          },
+          { id: "UTC", displayName: null },
+        ],
+      }),
+    ).toEqual([
+      { id: "Romance Standard Time", displayName: "(UTC+01:00) Brussels, Copenhagen, Madrid, Paris" },
+      { id: "UTC", displayName: "UTC" },
+    ]);
+  });
+
+  it("rejects unexpected shapes", () => {
+    expect(() => parseTimeZones({ zones: [] })).toThrow(BcAdminError);
   });
 });

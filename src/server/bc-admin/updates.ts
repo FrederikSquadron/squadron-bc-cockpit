@@ -183,6 +183,60 @@ export function scheduleUpdateBody(
   };
 }
 
+/**
+ * "Put update settings" with the time zone variant (API v2.13+): start and end in the
+ * given Windows time zone. Never sent together with preferredStartTimeUtc/EndTimeUtc:
+ * that variant resets the time zone to the country's default.
+ */
+export async function setEnvironmentUpdateWindow(
+  entraTenantId: string,
+  environmentName: string,
+  window: { start: string; end: string; timeZoneId: string },
+  getToken?: TokenAcquirer,
+): Promise<void> {
+  await bcAdminSend<unknown>(
+    "PUT",
+    environmentPath(environmentName, "/settings/upgrade"),
+    entraTenantId,
+    {
+      preferredStartTime: window.start,
+      preferredEndTime: window.end,
+      timeZoneId: window.timeZoneId,
+    },
+    getToken,
+  );
+}
+
+export type TimeZoneOption = {
+  /** Windows time zone ID, the value BC accepts as timeZoneId. */
+  id: string;
+  /** e.g. "(UTC+01:00) Brussels, Copenhagen, Madrid, Paris". */
+  displayName: string;
+};
+
+const timeZonesSchema = z.object({
+  value: z.array(z.object({ id: z.string().min(1), displayName: z.string().nullish() })),
+});
+
+export function parseTimeZones(body: unknown): TimeZoneOption[] {
+  const parsed = timeZonesSchema.safeParse(body);
+  if (!parsed.success) throw unexpected("Time zones: response has an unexpected shape");
+  return parsed.data.value.map((zone) => ({
+    id: zone.id,
+    displayName: zone.displayName || zone.id,
+  }));
+}
+
+/** "Get time zones": the time zones allowed for update windows (not per environment). */
+export async function listUpdateTimeZones(
+  entraTenantId: string,
+  getToken?: TokenAcquirer,
+): Promise<TimeZoneOption[]> {
+  return parseTimeZones(
+    await bcAdminGet<unknown>("/applications/settings/timezones", entraTenantId, getToken),
+  );
+}
+
 /** Selects the target version (and date) of the environment's next BC update. */
 export async function scheduleEnvironmentUpdate(
   entraTenantId: string,

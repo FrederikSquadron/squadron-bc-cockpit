@@ -18,10 +18,13 @@ function isoDate(value: string | null): Date | null {
 export function UpdateCard({
   environment: env,
   action,
+  windowAction,
 }: {
   environment: Environment;
   /** e.g. the "Update plannen" button. */
   action?: ReactNode;
+  /** e.g. "Wijzigen" for the update window. */
+  windowAction?: ReactNode;
 }) {
   // Update targets are stored on every successful fetch (possibly as an empty list).
   if (env.updateTargets === null) {
@@ -78,6 +81,7 @@ export function UpdateCard({
             ) : (
               "Niet ingesteld"
             )}
+            {windowAction && <span className="block">{windowAction}</span>}
           </Fact>
         </dl>
 

@@ -50,6 +50,7 @@ export type EnvironmentContext = {
   version: string | null;
   updateTargets: typeof environments.$inferSelect.updateTargets;
   updateWindowStart: string | null;
+  updateWindowEnd: string | null;
   updateWindowTimeZone: string | null;
   entraTenantId: string;
   tenantName: string;
@@ -68,6 +69,7 @@ export async function loadEnvironments(ids: string[]): Promise<Map<string, Envir
       version: environments.version,
       updateTargets: environments.updateTargets,
       updateWindowStart: environments.updateWindowStart,
+      updateWindowEnd: environments.updateWindowEnd,
       updateWindowTimeZone: environments.updateWindowTimeZone,
       entraTenantId: tenants.entraTenantId,
       tenantName: tenants.name,
@@ -81,7 +83,10 @@ export async function loadEnvironments(ids: string[]): Promise<Map<string, Envir
 }
 
 /** Refusals that apply to every action on an environment; null when it may proceed. */
-function refusal(env: EnvironmentContext | undefined, confirmProduction: boolean): string | null {
+export function refusal(
+  env: EnvironmentContext | undefined,
+  confirmProduction: boolean,
+): string | null {
   if (!env) return "Omgeving niet gevonden.";
   if (!isDetailsSyncable(env.status)) return "De omgeving is niet actief.";
   if (env.type === "Production" && !confirmProduction) {
@@ -133,6 +138,8 @@ export async function saveItem(
       | "targetVersion"
       | "fromDateTime"
       | "targetDateTime"
+      | "fromWindow"
+      | "targetWindow"
     >
   >,
 ) {
@@ -635,6 +642,8 @@ export type RecentAction = {
   fromVersion: string | null;
   targetVersion: string | null;
   targetDateTime: Date | null;
+  fromWindow: string | null;
+  targetWindow: string | null;
   status: RunItemStatus;
   operationStatus: string | null;
   errorCode: string | null;
@@ -674,6 +683,8 @@ export async function listRecentEnvironmentActions(
       fromVersion: bulkRunItems.fromVersion,
       targetVersion: bulkRunItems.targetVersion,
       targetDateTime: bulkRunItems.targetDateTime,
+      fromWindow: bulkRunItems.fromWindow,
+      targetWindow: bulkRunItems.targetWindow,
       status: bulkRunItems.status,
       operationStatus: bulkRunItems.operationStatus,
       errorCode: bulkRunItems.errorCode,

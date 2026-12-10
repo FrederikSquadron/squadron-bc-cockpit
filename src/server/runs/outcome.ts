@@ -55,6 +55,14 @@ export function requestedMessage(status: string | null, useUpdateWindow: boolean
 
 /** Dutch explanation of a failed write action; BC's own message is shown next to it. */
 export function describeActionError(code: string): string {
+  // Update window errors ("Put update settings"); codes as "HTTP_<status>/<apiCode>".
+  const apiCode = code.split("/")[1]?.toLowerCase();
+  if (apiCode === "invalidrange") {
+    return "Het updatevenster is te kort: Business Central vraagt minstens 6 uur.";
+  }
+  if (apiCode === "scheduledupgradeconstraintviolation") {
+    return "Het nieuwe updatevenster botst met de geplande BC-update (bijvoorbeeld een update vandaag met een venster dat al voorbij is). Plan de update eerst op een andere datum.";
+  }
   if (code.startsWith("HTTP_401") || code.startsWith("HTTP_403")) {
     return "Business Central weigert deze actie. Controleer je GDAP-rol voor deze klant (Dynamics 365 Business Central Administrator) en, voor apps, de permissieset EXTEND. MGT. - ADMIN in de omgeving.";
   }

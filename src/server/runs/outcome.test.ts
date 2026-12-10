@@ -48,6 +48,13 @@ describe("describeActionError", () => {
     expect(describeActionError("network")).toContain("toch gestart");
   });
 
+  it("explains the update window errors", () => {
+    expect(describeActionError("HTTP_400/invalidRange")).toContain("minstens 6 uur");
+    expect(describeActionError("HTTP_400/ScheduledUpgradeConstraintViolation")).toContain(
+      "geplande BC-update",
+    );
+  });
+
   it("reuses the sign-in and consent explanations", () => {
     expect(describeActionError("AADSTS65001")).toContain("toestemming");
   });

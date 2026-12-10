@@ -7,6 +7,9 @@ import type { RecentAction } from "@/server/runs/service";
 import { RefreshStatusButton } from "./refresh-status-button";
 
 function subject(action: RecentAction): string {
+  if (action.action === "update_window_set") {
+    return `${action.fromWindow ?? "Niet ingesteld"} → ${action.targetWindow ?? "?"}`;
+  }
   if (action.action === "bc_update_schedule") {
     // Older items have no target date; the single-environment action kept it in the run.
     const parameters = action.parameters as { selectedDateTime?: string | null };

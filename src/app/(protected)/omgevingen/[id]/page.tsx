@@ -11,6 +11,7 @@ import {
 } from "@/lib/environment-labels";
 import { formatDateTime, formatMonth } from "@/lib/format";
 import { toBrusselsParts } from "@/lib/time";
+import { formatUpdateWindow } from "@/lib/update-window";
 import { environmentListHref } from "@/lib/links";
 import { requireUser } from "@/server/auth/session";
 import { isDetailsSyncable } from "@/server/environments/details";
@@ -32,6 +33,7 @@ import { RecentActions } from "./recent-actions";
 import { RefreshDetailsButton } from "./refresh-details-button";
 import { ScheduleUpdateButton, type SchedulableTarget } from "./schedule-update-button";
 import { UpdateCard } from "./update-card";
+import { UpdateWindowButton } from "./update-window-button";
 
 export default function EnvironmentPage({ params, searchParams }: PageProps<"/omgevingen/[id]">) {
   return (
@@ -171,6 +173,23 @@ async function EnvironmentDetail({
             />
           ) : undefined
         }
+        windowAction={
+          actionEnvironment ? (
+            <UpdateWindowButton
+              environment={actionEnvironment}
+              current={{
+                start: env.updateWindowStart,
+                end: env.updateWindowEnd,
+                timeZoneId: env.updateWindowTimeZone,
+              }}
+              nextUpdate={
+                env.nextUpdateVersion && env.nextUpdateAt
+                  ? `${env.nextUpdateVersion} op ${formatDateTime(env.nextUpdateAt)}`
+                  : null
+              }
+            />
+          ) : undefined
+        }
       />
 
       <Card
@@ -224,9 +243,7 @@ async function EnvironmentDetail({
 
 /** "22:00 – 04:00 (Romance Standard Time)", or null when no window is set. */
 function updateWindowText(env: Environment): string | null {
-  if (!env.updateWindowStart && !env.updateWindowEnd) return null;
-  const zone = env.updateWindowTimeZone ? ` (${env.updateWindowTimeZone})` : "";
-  return `${env.updateWindowStart ?? "?"} – ${env.updateWindowEnd ?? "?"}${zone}`;
+  return formatUpdateWindow(env.updateWindowStart, env.updateWindowEnd, env.updateWindowTimeZone);
 }
 
 /** Start of the update window, but only when it's Belgian time ("Romance Standard Time"). */

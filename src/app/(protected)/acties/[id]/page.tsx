@@ -154,16 +154,8 @@ function ItemRow({ item, isApp }: { item: BulkRunItem; isApp: boolean }) {
         </span>
       </td>
       {isApp && <td className="py-2 pr-4">{item.appName ?? "—"}</td>}
-      <td className="py-2 pr-4 whitespace-nowrap">
-        {isApp ? (item.fromVersion ?? "—") : versionAndDate(item.fromVersion, item.fromDateTime)}
-      </td>
-      <td className="py-2 pr-4 whitespace-nowrap">
-        {isApp
-          ? (item.targetVersion ?? "—")
-          : item.targetVersion && !item.targetDateTime && item.status === "succeeded"
-            ? `${item.targetVersion} (datum volgt)`
-            : versionAndDate(item.targetVersion, item.targetDateTime)}
-      </td>
+      <td className="py-2 pr-4 whitespace-nowrap">{fromText(item, isApp)}</td>
+      <td className="py-2 pr-4 whitespace-nowrap">{targetText(item, isApp)}</td>
       <td className="py-2">
         <div className="flex flex-col items-start gap-1">
           <span className={`rounded px-1.5 py-0.5 text-xs whitespace-nowrap ${status.className}`}>
@@ -186,4 +178,19 @@ function ItemRow({ item, isApp }: { item: BulkRunItem; isApp: boolean }) {
       </td>
     </tr>
   );
+}
+
+/** "Van" column: app version, BC version and date, or update window. */
+function fromText(item: BulkRunItem, isApp: boolean): string {
+  if (item.fromWindow || item.targetWindow) return item.fromWindow ?? "Niet ingesteld";
+  return isApp ? (item.fromVersion ?? "—") : versionAndDate(item.fromVersion, item.fromDateTime);
+}
+
+/** "Naar" column, like fromText. */
+function targetText(item: BulkRunItem, isApp: boolean): string {
+  if (item.targetWindow) return item.targetWindow;
+  if (isApp) return item.targetVersion ?? "—";
+  return item.targetVersion && !item.targetDateTime && item.status === "succeeded"
+    ? `${item.targetVersion} (datum volgt)`
+    : versionAndDate(item.targetVersion, item.targetDateTime);
 }

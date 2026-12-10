@@ -13,7 +13,7 @@ Van kijken naar handelen: de eerste acties op omgevingen, en de eerste bulkactie
 7. **Bulkactie "BC-update plannen"** voor de geselecteerde omgevingen, met één datum voor allemaal en als uur het begin van het updatevenster van elke omgeving. Twee manieren:
    - **Huidige versie behouden**: de doelversie die nu gekozen is blijft, alleen de datum verschuift.
    - **Eén doelversie voor allemaal**: je kiest een versie; omgevingen die ze niet aanbieden worden overgeslagen.
-8. **Bulkactie "Updatevenster instellen"**: begin, einde en tijdzone voor de geselecteerde omgevingen.
+8. **Updatevenster instellen per omgeving** op de detailpagina: begin, einde (halve uren, minstens 6 uur) en tijdzone uit de lijst van BC. Niet in bulk.
 9. **Run-historiek**: per actie wie ze startte, wanneer, met welke parameters, en het resultaat per omgeving; mislukte omgevingen opnieuw proberen.
 10. **Vernieuwen naar keuze**: bij het vernieuwen kies je zelf of je alleen de omgevingen ophaalt, alleen de details (apps, updates, updatevenster), of alles samen.
 
@@ -62,18 +62,19 @@ Vastgesteld bij het testen (wijkt af van de documentatie): geïnstalleerde apps 
 1. Apps en beschikbare updates ophalen per omgeving, en de omgevingsdetailpagina (klaar)
 2. Update-informatie en updatevenster ophalen; extra filters in de omgevingenlijst (klaar)
 3. Acties per omgeving op de detailpagina: één app of alle apps bijwerken, annuleren, de BC-update plannen, statusopvolging en recente acties. Rechten via GDAP getest (klaar)
-4. Selectie in de omgevingenlijst, bulkactie "BC-update plannen" (beide manieren) en run-historiek met opnieuw proberen
-5. Bulkactie "Updatevenster instellen"
+4. Selectie in de omgevingenlijst, bulkactie "BC-update plannen" (beide manieren) en run-historiek met opnieuw proberen (klaar)
+5. Updatevenster instellen per omgeving ("Wijzigen" op de detailpagina)
 
 Na elke stap: kort samenvatten wat er gebouwd is en wat getest moet worden.
 
 ## Klaar wanneer
-Je kunt over alle klanten filteren op bijvoorbeeld "volgende update tussen deze datums", die omgevingen selecteren en de geplande BC-update in één keer naar een andere datum verschuiven, telkens op het begin van hun updatevenster. Het resultaat per omgeving staat in de run-historiek en mislukte omgevingen probeer je opnieuw. Voor een selectie stel je ook in één keer het updatevenster in. Per omgeving voer je app-updates uit en volg je ze op.
+Je kunt over alle klanten filteren op bijvoorbeeld "volgende update tussen deze datums", die omgevingen selecteren en de geplande BC-update in één keer naar een andere datum verschuiven, telkens op het begin van hun updatevenster. Het resultaat per omgeving staat in de run-historiek en mislukte omgevingen probeer je opnieuw. Per omgeving stel je het updatevenster in. Per omgeving voer je app-updates uit en volg je ze op.
 
 ## Beslissingen
 - **Acties starten**: voorlopig mag iedereen die kan aanmelden dat. Later eventueel verfijnen met een Entra-groep of app-rol (bv. "Cockpit-operator").
 - **App-updates**: standaard in het updatevenster van de omgeving, met de optie om ze meteen uit te voeren. Per omgeving ook "alle updates uitvoeren".
 - **App-updates in bulk over omgevingen heen**: nu niet, later.
 - **BC-update plannen in bulk**: beide manieren (huidige versie behouden of één doelversie voor allemaal); één datum voor alle omgevingen, het uur is het begin van het updatevenster van elke omgeving.
+- **Updatevenster**: alleen per omgeving, niet in bulk. Tijdzone uit de lijst van BC (`GET .../applications/settings/timezones`), standaard de huidige tijdzone van de omgeving; uren in stappen van een half uur.
 - **Statusopvolging van app-updates**: knop "Status vernieuwen" op de detailpagina; "Details vernieuwen" volgt ook de status op.
 - **Vernieuwen**: je kiest zelf: alleen omgevingen, alleen details (apps, updates, updatevenster), of alles samen.

@@ -193,7 +193,12 @@ export const authSessions = pgTable(
 export type AuthSession = typeof authSessions.$inferSelect;
 
 /** Actions the cockpit can run against environments. */
-export const RUN_ACTIONS = ["app_update", "app_update_cancel", "bc_update_schedule"] as const;
+export const RUN_ACTIONS = [
+  "app_update",
+  "app_update_cancel",
+  "bc_update_schedule",
+  "update_window_set",
+] as const;
 export type RunAction = (typeof RUN_ACTIONS)[number];
 
 /** One action started by a user, on one or more environments. */
@@ -257,6 +262,9 @@ export const bulkRunItems = pgTable(
     /** BC update: the date planned before and the date requested (null: version only). */
     fromDateTime: timestamp("from_date_time", { withTimezone: true }),
     targetDateTime: timestamp("target_date_time", { withTimezone: true }),
+    /** Update window before and as requested, e.g. "22:00 – 04:00 (Romance Standard Time)". */
+    fromWindow: text("from_window"),
+    targetWindow: text("target_window"),
     /** Processing order within the run (dependencies first). */
     sequence: integer("sequence").notNull().default(0),
     /**

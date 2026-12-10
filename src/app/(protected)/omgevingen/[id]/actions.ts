@@ -12,6 +12,7 @@ import {
   type ItemResult,
   type StartedRun,
 } from "@/server/runs/service";
+import { listTimeZones, setUpdateWindow, type TimeZoneList } from "@/server/runs/update-window";
 
 // Every action verifies the session itself: proxy.ts is only an optimistic check.
 
@@ -82,4 +83,27 @@ export async function refreshOperationStatusesAction(environmentId: unknown) {
   const parsed = guid.safeParse(environmentId);
   if (!parsed.success) return { checked: 0, finished: 0 };
   return refreshOpenOperations(parsed.data);
+}
+
+/** Time zones BC accepts for an update window (asked in the environment's tenant). */
+export async function listTimeZonesAction(environmentId: unknown): Promise<TimeZoneList> {
+  await requireUser();
+  const parsed = guid.safeParse(environmentId);
+  if (!parsed.success) return { ok: false, message: "Ongeldige aanvraag." };
+  return listTimeZones(parsed.data, Date.now());
+}
+
+const windowSchema = z.object({
+  environmentId: guid,
+  start: z.string().max(5),
+  end: z.string().max(5),
+  timeZoneId: z.string().max(100),
+  confirmProduction: z.boolean(),
+});
+
+export async function setUpdateWindowAction(input: unknown) {
+  const user = await requireUser();
+  const parsed = windowSchema.safeParse(input);
+  if (!parsed.success) return { status: "refused" as const, message: "Ongeldige aanvraag." };
+  return setUpdateWindow(user, parsed.data);
 }

@@ -1,10 +1,12 @@
 import type { RunAction, RunItemStatus } from "@/server/db/schema";
 import { formatDate, formatDateTime } from "./format";
+import { formatUpdateWindow } from "./update-window";
 
 export const ACTION_LABELS: Record<RunAction, string> = {
   app_update: "App bijwerken",
   app_update_cancel: "Geplande app-update annuleren",
   bc_update_schedule: "BC-update plannen",
+  update_window_set: "Updatevenster instellen",
 };
 
 export const ITEM_STATUS: Record<RunItemStatus, { label: string; className: string }> = {
@@ -26,6 +28,13 @@ export function describeRunParameters(action: RunAction, parameters: unknown): s
   const p = (parameters ?? {}) as Record<string, unknown>;
   if (action === "app_update") {
     return p.useUpdateWindow === false ? "Meteen uitvoeren" : "In het updatevenster";
+  }
+  if (action === "update_window_set") {
+    return formatUpdateWindow(
+      typeof p.start === "string" ? p.start : null,
+      typeof p.end === "string" ? p.end : null,
+      typeof p.timeZoneId === "string" ? p.timeZoneId : null,
+    );
   }
   if (action !== "bc_update_schedule") return null;
   if (p.mode === "keep" || p.mode === "version") {
