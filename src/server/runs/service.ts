@@ -42,18 +42,21 @@ export type ItemResult = {
   message: string;
 };
 
-type EnvironmentContext = {
+export type EnvironmentContext = {
   id: string;
   name: string;
   type: string;
   status: string | null;
+  version: string | null;
   updateTargets: typeof environments.$inferSelect.updateTargets;
+  updateWindowStart: string | null;
+  updateWindowTimeZone: string | null;
   entraTenantId: string;
   tenantName: string;
   customerName: string;
 };
 
-async function loadEnvironments(ids: string[]): Promise<Map<string, EnvironmentContext>> {
+export async function loadEnvironments(ids: string[]): Promise<Map<string, EnvironmentContext>> {
   const valid = [...new Set(ids)].filter(isGuid);
   if (valid.length === 0) return new Map();
   const rows = await db()
@@ -62,7 +65,10 @@ async function loadEnvironments(ids: string[]): Promise<Map<string, EnvironmentC
       name: environments.name,
       type: environments.type,
       status: environments.status,
+      version: environments.version,
       updateTargets: environments.updateTargets,
+      updateWindowStart: environments.updateWindowStart,
+      updateWindowTimeZone: environments.updateWindowTimeZone,
       entraTenantId: tenants.entraTenantId,
       tenantName: tenants.name,
       customerName: customers.name,
@@ -84,7 +90,7 @@ function refusal(env: EnvironmentContext | undefined, confirmProduction: boolean
   return null;
 }
 
-function snapshot(env: EnvironmentContext) {
+export function snapshot(env: EnvironmentContext) {
   return {
     environmentId: env.id,
     customerName: env.customerName,
@@ -94,18 +100,40 @@ function snapshot(env: EnvironmentContext) {
   };
 }
 
-async function createRun(user: CurrentUser, action: RunAction, parameters: unknown) {
+export async function createRun(
+  user: CurrentUser,
+  action: RunAction,
+  parameters: unknown,
+  retryOfRunId: string | null = null,
+) {
   const [run] = await db()
     .insert(bulkRuns)
-    .values({ action, parameters, startedByName: user.name, startedByEmail: user.email })
+    .values({
+      action,
+      parameters,
+      startedByName: user.name,
+      startedByEmail: user.email,
+      retryOfRunId,
+    })
     .returning({ id: bulkRuns.id });
   return run.id;
 }
 
-async function saveItem(
+export async function saveItem(
   id: string,
   values: Partial<
-    Pick<BulkRunItem, "status" | "operationId" | "operationStatus" | "errorCode" | "errorMessage">
+    Pick<
+      BulkRunItem,
+      | "status"
+      | "operationId"
+      | "operationStatus"
+      | "errorCode"
+      | "errorMessage"
+      | "fromVersion"
+      | "targetVersion"
+      | "fromDateTime"
+      | "targetDateTime"
+    >
   >,
 ) {
   await db()
@@ -114,7 +142,7 @@ async function saveItem(
     .where(eq(bulkRunItems.id, id));
 }
 
-async function failItem(id: string, failure: SyncFailure) {
+export async function failItem(id: string, failure: SyncFailure) {
   await saveItem(id, {
     status: "failed",
     errorCode: failure.code,
@@ -446,12 +474,16 @@ export async function scheduleBcUpdate(
     selectedDateTime: validated.schedule?.selectedDateTime.toISOString() ?? null,
     ignoreUpdateWindow: validated.schedule?.ignoreUpdateWindow ?? null,
   });
+  const current = env.updateTargets?.find((target) => target.selected) ?? null;
   const [item] = await db()
     .insert(bulkRunItems)
     .values({
       runId,
       ...snapshot(env),
+      fromVersion: current?.targetVersion ?? null,
+      fromDateTime: current?.selectedDateTime ? new Date(current.selectedDateTime) : null,
       targetVersion: validated.target.targetVersion,
+      targetDateTime: validated.schedule?.selectedDateTime ?? null,
       status: "processing",
     })
     .returning({ id: bulkRunItems.id });
@@ -594,6 +626,7 @@ export async function openOperationStatusByApp(
 
 export type RecentAction = {
   id: string;
+  runId: string;
   action: RunAction;
   parameters: unknown;
   startedByName: string;
@@ -601,6 +634,7 @@ export type RecentAction = {
   appName: string | null;
   fromVersion: string | null;
   targetVersion: string | null;
+  targetDateTime: Date | null;
   status: RunItemStatus;
   operationStatus: string | null;
   errorCode: string | null;
@@ -631,6 +665,7 @@ export async function listRecentEnvironmentActions(
   return db()
     .select({
       id: bulkRunItems.id,
+      runId: bulkRuns.id,
       action: bulkRuns.action,
       parameters: bulkRuns.parameters,
       startedByName: bulkRuns.startedByName,
@@ -638,6 +673,7 @@ export async function listRecentEnvironmentActions(
       appName: bulkRunItems.appName,
       fromVersion: bulkRunItems.fromVersion,
       targetVersion: bulkRunItems.targetVersion,
+      targetDateTime: bulkRunItems.targetDateTime,
       status: bulkRunItems.status,
       operationStatus: bulkRunItems.operationStatus,
       errorCode: bulkRunItems.errorCode,

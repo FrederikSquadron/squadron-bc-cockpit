@@ -12,12 +12,15 @@ export function Modal({
   busy = false,
   children,
   footer,
+  size = "md",
 }: {
   title: string;
   onClose: () => void;
   busy?: boolean;
   children: ReactNode;
   footer?: ReactNode;
+  /** "lg" for dialogs with a wide table, e.g. a bulk preview. */
+  size?: "md" | "lg";
 }) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -44,7 +47,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="w-full max-w-2xl rounded-lg bg-white shadow-xl focus:outline-none"
+        className={`w-full ${size === "lg" ? "max-w-4xl" : "max-w-2xl"} rounded-lg bg-white shadow-xl focus:outline-none`}
       >
         <div className="border-b border-zinc-200 px-6 py-4">
           <h2 id={titleId} className="text-lg font-semibold">
@@ -62,15 +65,20 @@ export function Modal({
   );
 }
 
-/** The extra confirmation for production environments. */
+/**
+ * The extra confirmation for production environments. Without `count` it confirms the one
+ * environment of the action; with `count` (bulk) it names the number of production ones.
+ */
 export function ProductionConfirm({
   checked,
   onChange,
   disabled,
+  count,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  count?: number;
 }) {
   return (
     <label className="flex items-start gap-2 rounded-md bg-amber-50 p-3 text-amber-900">
@@ -82,7 +90,19 @@ export function ProductionConfirm({
         onChange={(event) => onChange(event.target.checked)}
       />
       <span>
-        Ik bevestig dat dit een <strong>productieomgeving</strong> is.
+        {count === undefined ? (
+          <>
+            Ik bevestig dat dit een <strong>productieomgeving</strong> is.
+          </>
+        ) : count === 1 ? (
+          <>
+            Ik bevestig de <strong>productieomgeving</strong>.
+          </>
+        ) : (
+          <>
+            Ik bevestig de <strong>{count} productieomgevingen</strong>.
+          </>
+        )}
       </span>
     </label>
   );

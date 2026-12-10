@@ -24,6 +24,7 @@ import { MAX_SYNC_BATCH } from "@/server/environments/service";
 import { EnvironmentName } from "@/components/environment-name";
 import { FilterForm } from "./filter-form";
 import { RefreshAll } from "./refresh-all";
+import { RowCheckbox, SelectAllCheckbox, SelectionBar, SelectionProvider } from "./selection";
 
 export default function EnvironmentsPage({ searchParams }: PageProps<"/omgevingen">) {
   return (
@@ -102,87 +103,103 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
         </p>
       )}
 
-      <p className="text-sm text-zinc-600">
-        {rows.length === 1 ? "1 omgeving" : `${rows.length} omgevingen`} bij{" "}
-        {customerCount === 1 ? "1 klant" : `${customerCount} klanten`}
-      </p>
-
-      {rows.length === 0 ? (
+      {/* Keyed on the filters: a new result starts with an empty selection. */}
+      <SelectionProvider
+        key={JSON.stringify(filters)}
+        rows={rows.map((row) => ({ id: row.id, type: row.type, customerId: row.customerId }))}
+      >
         <p className="text-sm text-zinc-600">
-          {hasFilters(filters)
-            ? "Geen omgevingen voor deze filters."
-            : 'Nog geen omgevingen opgehaald. Gebruik "Alles vernieuwen" of haal ze op bij een klant.'}
+          {rows.length === 1 ? "1 omgeving" : `${rows.length} omgevingen`} bij{" "}
+          {customerCount === 1 ? "1 klant" : `${customerCount} klanten`}
         </p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
-              <tr>
-                <th className="px-3 py-2 font-medium">Klant / tenant</th>
-                <th className="px-3 py-2 font-medium">Omgeving</th>
-                <th className="px-3 py-2 font-medium">Type</th>
-                <th className="px-3 py-2 font-medium">Versie</th>
-                <th className="px-3 py-2 font-medium">Land</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 text-right font-medium">Updates</th>
-                <th className="px-3 py-2 font-medium">Volgende update</th>
-                <th className="px-3 py-2 font-medium">Laatst opgehaald</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {rows.map((row) => {
-                const url = safeExternalUrl(row.webClientLoginUrl);
-                return (
-                  <tr key={row.id} className="hover:bg-zinc-50">
-                    <td className="px-3 py-2">
-                      <Link href={`/klanten/${row.customerId}`} className="hover:underline">
-                        {row.customerName}
-                      </Link>
-                      {/* The tenant usually carries the customer's name: only show it when not. */}
-                      {row.tenantName !== row.customerName && (
-                        <span className="block text-xs text-zinc-500">{row.tenantName}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <EnvironmentName id={row.id} name={row.name} bcUrl={url} />
-                    </td>
-                    <td className="px-3 py-2">{typeLabel(row.type)}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{row.version ?? "—"}</td>
-                    <td className="px-3 py-2">{row.countryCode ?? "—"}</td>
-                    <td className="px-3 py-2">
-                      <span className={`rounded px-1.5 py-0.5 text-xs ${statusClass(row.status)}`}>
-                        {statusLabel(row.status)}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {row.updateCount === null ? (
-                        <span className="text-zinc-400" title="Details nog niet opgehaald">
-                          —
-                        </span>
-                      ) : row.updateCount > 0 ? (
-                        <Link
-                          href={`/omgevingen/${row.id}?updates=1`}
-                          className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 hover:underline"
-                        >
-                          {row.updateCount}
+
+        <SelectionBar />
+
+        {rows.length === 0 ? (
+          <p className="text-sm text-zinc-600">
+            {hasFilters(filters)
+              ? "Geen omgevingen voor deze filters."
+              : 'Nog geen omgevingen opgehaald. Gebruik "Alles vernieuwen" of haal ze op bij een klant.'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
+                <tr>
+                  <th className="w-8 py-2 pr-1 pl-3">
+                    <SelectAllCheckbox />
+                  </th>
+                  <th className="px-3 py-2 font-medium">Klant / tenant</th>
+                  <th className="px-3 py-2 font-medium">Omgeving</th>
+                  <th className="px-3 py-2 font-medium">Type</th>
+                  <th className="px-3 py-2 font-medium">Versie</th>
+                  <th className="px-3 py-2 font-medium">Land</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 text-right font-medium">Updates</th>
+                  <th className="px-3 py-2 font-medium">Volgende update</th>
+                  <th className="px-3 py-2 font-medium">Laatst opgehaald</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {rows.map((row) => {
+                  const url = safeExternalUrl(row.webClientLoginUrl);
+                  return (
+                    <tr key={row.id} className="hover:bg-zinc-50">
+                      <td className="py-2 pr-1 pl-3">
+                        <RowCheckbox id={row.id} label={`${row.customerName} / ${row.name}`} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <Link href={`/klanten/${row.customerId}`} className="hover:underline">
+                          {row.customerName}
                         </Link>
-                      ) : (
-                        <span className="text-zinc-500">0</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      <NextUpdate row={row} />
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-zinc-500">
-                      {formatDateTime(row.lastFetchedAt)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                        {/* The tenant usually carries the customer's name: only show it when not. */}
+                        {row.tenantName !== row.customerName && (
+                          <span className="block text-xs text-zinc-500">{row.tenantName}</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        <EnvironmentName id={row.id} name={row.name} bcUrl={url} />
+                      </td>
+                      <td className="px-3 py-2">{typeLabel(row.type)}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{row.version ?? "—"}</td>
+                      <td className="px-3 py-2">{row.countryCode ?? "—"}</td>
+                      <td className="px-3 py-2">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-xs ${statusClass(row.status)}`}
+                        >
+                          {statusLabel(row.status)}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {row.updateCount === null ? (
+                          <span className="text-zinc-400" title="Details nog niet opgehaald">
+                            —
+                          </span>
+                        ) : row.updateCount > 0 ? (
+                          <Link
+                            href={`/omgevingen/${row.id}?updates=1`}
+                            className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 hover:underline"
+                          >
+                            {row.updateCount}
+                          </Link>
+                        ) : (
+                          <span className="text-zinc-500">0</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <NextUpdate row={row} />
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap text-zinc-500">
+                        {formatDateTime(row.lastFetchedAt)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SelectionProvider>
     </div>
   );
 }

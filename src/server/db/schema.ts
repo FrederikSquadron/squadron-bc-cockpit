@@ -9,6 +9,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { UpdateTarget } from "@/server/bc-admin/updates";
 
@@ -195,7 +196,7 @@ export type AuthSession = typeof authSessions.$inferSelect;
 export const RUN_ACTIONS = ["app_update", "app_update_cancel", "bc_update_schedule"] as const;
 export type RunAction = (typeof RUN_ACTIONS)[number];
 
-/** One action started by a user, on one or more environments (bulk in a later step). */
+/** One action started by a user, on one or more environments. */
 export const bulkRuns = pgTable(
   "bulk_run",
   {
@@ -208,8 +209,15 @@ export const bulkRuns = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set when every item was processed (not when BC finished the operations). */
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** The run whose failed items this run tries again. */
+    retryOfRunId: uuid("retry_of_run_id").references((): AnyPgColumn => bulkRuns.id, {
+      onDelete: "set null",
+    }),
   },
-  (table) => [index("bulk_run_started_at_idx").on(table.startedAt)],
+  (table) => [
+    index("bulk_run_started_at_idx").on(table.startedAt),
+    index("bulk_run_retry_of_run_id_idx").on(table.retryOfRunId),
+  ],
 );
 
 export const RUN_ITEM_STATUSES = [
@@ -246,6 +254,9 @@ export const bulkRunItems = pgTable(
     appPublisher: text("app_publisher"),
     fromVersion: text("from_version"),
     targetVersion: text("target_version"),
+    /** BC update: the date planned before and the date requested (null: version only). */
+    fromDateTime: timestamp("from_date_time", { withTimezone: true }),
+    targetDateTime: timestamp("target_date_time", { withTimezone: true }),
     /** Processing order within the run (dependencies first). */
     sequence: integer("sequence").notNull().default(0),
     /**

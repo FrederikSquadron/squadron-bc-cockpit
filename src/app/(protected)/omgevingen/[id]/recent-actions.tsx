@@ -1,33 +1,25 @@
 import Link from "next/link";
 import { Card } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
-import type { RunAction, RunItemStatus } from "@/server/db/schema";
+import { ACTION_LABELS, ITEM_STATUS } from "@/lib/run-labels";
 import { describeActionError, operationStatusLabel } from "@/server/runs/outcome";
 import type { RecentAction } from "@/server/runs/service";
 import { RefreshStatusButton } from "./refresh-status-button";
 
-const ACTION_LABELS: Record<RunAction, string> = {
-  app_update: "App bijwerken",
-  app_update_cancel: "Geplande app-update annuleren",
-  bc_update_schedule: "BC-update plannen",
-};
-
-const STATUS: Record<RunItemStatus, { label: string; className: string }> = {
-  pending: { label: "wachtend", className: "bg-zinc-100 text-zinc-700" },
-  processing: { label: "bezig", className: "bg-zinc-100 text-zinc-700" },
-  requested: { label: "aangevraagd", className: "bg-sky-50 text-sky-900" },
-  succeeded: { label: "gelukt", className: "bg-green-50 text-green-800" },
-  failed: { label: "mislukt", className: "bg-red-50 text-red-800" },
-  skipped: { label: "overgeslagen", className: "bg-zinc-100 text-zinc-700" },
-};
-
 function subject(action: RecentAction): string {
   if (action.action === "bc_update_schedule") {
+    // Older items have no target date; the single-environment action kept it in the run.
     const parameters = action.parameters as { selectedDateTime?: string | null };
-    const when = parameters.selectedDateTime
-      ? ` op ${formatDateTime(new Date(parameters.selectedDateTime))}`
-      : " (datum door Microsoft)";
-    return `Naar ${action.targetVersion ?? "?"}${when}`;
+    const dateTime =
+      action.targetDateTime ??
+      (parameters.selectedDateTime ? new Date(parameters.selectedDateTime) : null);
+    if (!action.targetVersion) return "—";
+    const when = dateTime
+      ? ` op ${formatDateTime(dateTime)}`
+      : action.status === "succeeded"
+        ? " (datum volgt)"
+        : "";
+    return `Naar ${action.targetVersion}${when}`;
   }
   const versions =
     action.action === "app_update" && action.fromVersion && action.targetVersion
@@ -91,12 +83,14 @@ export function RecentActions({
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {actions.map((action) => {
-                  const status = STATUS[action.status];
+                  const status = ITEM_STATUS[action.status];
                   const timing = when(action);
                   return (
                     <tr key={action.id} className="align-top">
                       <td className="py-2 pr-4 whitespace-nowrap text-zinc-600">
-                        {formatDateTime(action.startedAt)}
+                        <Link href={`/acties/${action.runId}`} className="hover:underline">
+                          {formatDateTime(action.startedAt)}
+                        </Link>
                       </td>
                       <td className="py-2 pr-4">{action.startedByName}</td>
                       <td className="py-2 pr-4">

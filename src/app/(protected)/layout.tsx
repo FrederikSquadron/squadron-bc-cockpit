@@ -32,6 +32,7 @@ export default function ProtectedLayout({ children }: LayoutProps<"/">) {
 const NAV_ITEMS = [
   { href: "/klanten", label: "Klanten" },
   { href: "/omgevingen", label: "Omgevingen" },
+  { href: "/acties", label: "Acties" },
 ];
 
 function NavLinks({ withActiveState = false }: { withActiveState?: boolean }) {

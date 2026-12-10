@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { brusselsToUtc, toBrusselsParts } from "./time";
+import { brusselsToUtc, toBrusselsParts, zonedToUtc } from "./time";
+import { windowsToIana } from "./time-zones";
 
 describe("brusselsToUtc", () => {
   it("converts winter and summer time", () => {
@@ -32,5 +33,28 @@ describe("toBrusselsParts", () => {
   it("round-trips with brusselsToUtc", () => {
     const instant = brusselsToUtc("2027-06-01", "06:15");
     expect(instant && toBrusselsParts(instant)).toEqual({ date: "2027-06-01", time: "06:15" });
+  });
+});
+
+describe("zonedToUtc", () => {
+  it("converts a wall-clock time in other time zones", () => {
+    expect(zonedToUtc("2027-01-15", "22:00", "Europe/London")?.toISOString()).toBe(
+      "2027-01-15T22:00:00.000Z",
+    );
+    expect(zonedToUtc("2027-07-15", "22:00", "Europe/London")?.toISOString()).toBe(
+      "2027-07-15T21:00:00.000Z",
+    );
+    expect(zonedToUtc("2027-01-15", "22:00", "UTC")?.toISOString()).toBe(
+      "2027-01-15T22:00:00.000Z",
+    );
+  });
+});
+
+describe("windowsToIana", () => {
+  it("maps common Windows time zone IDs and rejects unknown ones", () => {
+    expect(windowsToIana("Romance Standard Time")).toBe("Europe/Paris");
+    expect(windowsToIana("W. Europe Standard Time")).toBe("Europe/Berlin");
+    expect(windowsToIana("Mars Standard Time")).toBeNull();
+    expect(windowsToIana(null)).toBeNull();
   });
 });
