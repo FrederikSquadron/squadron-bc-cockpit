@@ -1,3 +1,4 @@
+import { compareVersions, VERSION_PATTERN } from "@/lib/versions";
 import { isGuid } from "@/server/customers/validation";
 
 /**
@@ -17,7 +18,38 @@ export type EnvironmentFilters = {
   status?: string;
   /** Free text on customer, tenant or environment name. */
   q?: string;
+  /** Next BC update scheduled on or after this date ("YYYY-MM-DD", Belgian time). */
+  updateVan?: string;
+  /** Next BC update scheduled on or before this date ("YYYY-MM-DD", Belgian time). */
+  updateTot?: string;
+  /** AppSource updates available: "ja" or "nee". */
+  appUpdates?: "ja" | "nee";
+  /** Installed app whose name or publisher contains this text, e.g. "Continia". */
+  app?: string;
+  /** Environment version lower than this version, e.g. "28.5". */
+  versieLager?: string;
 };
+
+/** Filters that only match environments whose details (apps, updates) were fetched. */
+export const DETAILS_FILTER_KEYS = ["updateVan", "updateTot", "appUpdates", "app"] as const;
+
+export function hasDetailsFilters(filters: EnvironmentFilters): boolean {
+  return DETAILS_FILTER_KEYS.some((key) => filters[key] !== undefined);
+}
+
+/** The filters without the ones that depend on fetched details. */
+export function withoutDetailsFilters(filters: EnvironmentFilters): EnvironmentFilters {
+  const rest = { ...filters };
+  for (const key of DETAILS_FILTER_KEYS) delete rest[key];
+  return rest;
+}
+
+/** A real calendar date in "YYYY-MM-DD" format. */
+function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -40,21 +72,21 @@ export function parseEnvironmentFilters(params: SearchParams): EnvironmentFilter
   if (/^[A-Za-z]{1,40}$/.test(status)) filters.status = status;
   const q = first(params.q).slice(0, 100);
   if (q) filters.q = q;
+  const updateVan = first(params.updateVan);
+  if (isIsoDate(updateVan)) filters.updateVan = updateVan;
+  const updateTot = first(params.updateTot);
+  if (isIsoDate(updateTot)) filters.updateTot = updateTot;
+  const appUpdates = first(params.appUpdates);
+  if (appUpdates === "ja" || appUpdates === "nee") filters.appUpdates = appUpdates;
+  const app = first(params.app).slice(0, 100);
+  if (app) filters.app = app;
+  const versieLager = first(params.versieLager);
+  if (VERSION_PATTERN.test(versieLager)) filters.versieLager = versieLager;
   return filters;
 }
 
 export function hasFilters(filters: EnvironmentFilters): boolean {
   return Object.keys(filters).length > 0;
-}
-
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const diff = (pa[i] ?? -1) - (pb[i] ?? -1);
-    if (diff !== 0) return diff;
-  }
-  return 0;
 }
 
 /**

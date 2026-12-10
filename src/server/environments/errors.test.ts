@@ -105,6 +105,14 @@ describe("detailsResultMessage", () => {
     expect(detailsResultMessage({ status: "ok", appCount: 1, updateCount: 0 })).toBe(
       "1 app, 0 met update.",
     );
+    expect(
+      detailsResultMessage({
+        status: "ok",
+        appCount: 2,
+        updateCount: 1,
+        nextUpdateVersion: "28.6",
+      }),
+    ).toBe("2 apps, 1 met update. Volgende BC-update: 28.6.");
   });
 
   it("explains skipped and failed environments", () => {

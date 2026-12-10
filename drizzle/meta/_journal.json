@@ -29,6 +29,13 @@
       "when": 1796917639574,
       "tag": "0003_environment_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796921905298,
+      "tag": "0004_environment_updates",
+      "breakpoints": true
     }
   ]
 }

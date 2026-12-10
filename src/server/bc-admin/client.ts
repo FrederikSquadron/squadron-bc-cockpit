@@ -94,7 +94,7 @@ export async function bcAdminGet<T>(
       throw new BcAdminError(0, undefined, `Admin Center API not reachable: ${message}`);
     }
 
-    if (response.ok) return (await response.json()) as T;
+    if (response.ok) return parseSuccessBody(await response.text()) as T;
 
     if (RETRYABLE_STATUSES.has(response.status) && attempt < MAX_RETRIES) {
       await response.body?.cancel().catch(() => {});
@@ -108,6 +108,16 @@ export async function bcAdminGet<T>(
       code,
       message ?? `Admin Center API request failed with HTTP ${response.status}`,
     );
+  }
+}
+
+/** JSON body of a successful response; an empty body (e.g. 204) is returned as null. */
+export function parseSuccessBody(text: string): unknown {
+  if (text.trim() === "") return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new BcAdminError(200, "UnexpectedResponse", "Admin Center API returned invalid JSON");
   }
 }
 

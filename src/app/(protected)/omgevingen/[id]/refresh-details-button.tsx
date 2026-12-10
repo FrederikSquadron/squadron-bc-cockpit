@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui";
 import { refreshEnvironmentDetailsAction, type RefreshResult } from "../actions";
 
-/** Fetches apps and available updates of one environment, then reloads the page data. */
+/** Fetches apps, updates and the update window of one environment, then reloads the page. */
 export function RefreshDetailsButton({ environmentId }: { environmentId: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -31,7 +31,7 @@ export function RefreshDetailsButton({ environmentId }: { environmentId: string 
   return (
     <div className="flex flex-col items-end gap-1">
       <Button type="button" variant="secondary" disabled={pending} onClick={run}>
-        {pending ? "Bezig met ophalen…" : "Apps vernieuwen"}
+        {pending ? "Bezig met ophalen…" : "Details vernieuwen"}
       </Button>
       {!pending && result && (
         <p

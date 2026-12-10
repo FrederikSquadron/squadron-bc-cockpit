@@ -107,12 +107,13 @@ export function syncResultMessage(
 /** Dutch one-line outcome of fetching an environment's details (apps and updates). */
 export function detailsResultMessage(
   result:
-    | { status: "ok"; appCount: number; updateCount: number }
+    | { status: "ok"; appCount: number; updateCount: number; nextUpdateVersion?: string | null }
     | { status: "skipped" }
     | { status: "error"; failure: SyncFailure },
 ): string {
   if (result.status === "skipped") return "Overgeslagen: de omgeving is niet actief.";
   if (result.status === "error") return syncResultMessage({ ok: false, failure: result.failure });
   const apps = result.appCount === 1 ? "1 app" : `${result.appCount} apps`;
-  return `${apps}, ${result.updateCount} met update.`;
+  const next = result.nextUpdateVersion ? ` Volgende BC-update: ${result.nextUpdateVersion}.` : "";
+  return `${apps}, ${result.updateCount} met update.${next}`;
 }

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hasFilters, parseEnvironmentFilters, versionOptions } from "./filters";
+import {
+  hasDetailsFilters,
+  hasFilters,
+  parseEnvironmentFilters,
+  versionOptions,
+  withoutDetailsFilters,
+} from "./filters";
 
 const CUSTOMER = "4803ec07-bbd7-4cc0-905a-b44e9b7daae2";
 
@@ -45,6 +51,42 @@ describe("parseEnvironmentFilters", () => {
 
   it("limits the search text", () => {
     expect(parseEnvironmentFilters({ q: "x".repeat(500) }).q).toHaveLength(100);
+  });
+
+  it("keeps valid update, app and version filters", () => {
+    expect(
+      parseEnvironmentFilters({
+        updateVan: "2026-12-01",
+        updateTot: "2026-12-31",
+        appUpdates: "ja",
+        app: " Continia ",
+        versieLager: "28.5",
+      }),
+    ).toEqual({
+      updateVan: "2026-12-01",
+      updateTot: "2026-12-31",
+      appUpdates: "ja",
+      app: "Continia",
+      versieLager: "28.5",
+    });
+  });
+
+  it("ignores invalid dates, choices and versions", () => {
+    expect(
+      parseEnvironmentFilters({
+        updateVan: "2026-02-30",
+        updateTot: "31/12/2026",
+        appUpdates: "misschien",
+        versieLager: "28.x",
+      }),
+    ).toEqual({});
+  });
+
+  it("separates the filters that need fetched details", () => {
+    const filters = { type: "Sandbox", app: "Continia", appUpdates: "ja" as const };
+    expect(hasDetailsFilters(filters)).toBe(true);
+    expect(hasDetailsFilters({ type: "Sandbox", versieLager: "28" })).toBe(false);
+    expect(withoutDetailsFilters(filters)).toEqual({ type: "Sandbox" });
   });
 
   it("reports whether any filter is set", () => {

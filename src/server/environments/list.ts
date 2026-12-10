@@ -1,10 +1,10 @@
 import "server-only";
-import { and, eq, ilike, isNotNull, like, or, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, ilike, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/server/db/client";
 import { isGuid } from "@/server/customers/validation";
 import { customers, environmentApps, environments, tenants } from "@/server/db/schema";
-import type { EnvironmentFilters } from "./filters";
+import { withoutDetailsFilters, type EnvironmentFilters } from "./filters";
 
 export type EnvironmentListRow = {
   id: string;
@@ -17,6 +17,12 @@ export type EnvironmentListRow = {
   lastFetchedAt: Date;
   /** Apps with an available update; null when the details were never fetched. */
   updateCount: number | null;
+  /** The details (apps, updates) were fetched successfully at least once. */
+  detailsFetched: boolean;
+  nextUpdateVersion: string | null;
+  nextUpdateAvailable: boolean | null;
+  nextUpdateAt: Date | null;
+  nextUpdateExpectedMonth: string | null;
   tenantId: string;
   tenantName: string;
   customerId: string;
@@ -52,13 +58,43 @@ function filterConditions(filters: EnvironmentFilters): SQL | undefined {
       ),
     );
   }
+  // Raw names in the subqueries: see updateCountSql.
+  const hasAppUpdate = sql`exists (select 1 from environment_app a where a.environment_id = environment.id and a.available_version is not null)`;
+  if (filters.appUpdates === "ja") conditions.push(hasAppUpdate);
+  if (filters.appUpdates === "nee") {
+    conditions.push(and(isNotNull(environments.updateTargets), sql`not ${hasAppUpdate}`));
+  }
+  if (filters.app) {
+    const pattern = `%${escapeLike(filters.app)}%`;
+    conditions.push(
+      sql`exists (select 1 from environment_app a where a.environment_id = environment.id and (a.name ilike ${pattern} or a.publisher ilike ${pattern}))`,
+    );
+  }
+  // Dates are whole days in Belgian time; "tot" includes that day.
+  if (filters.updateVan) {
+    conditions.push(
+      sql`${environments.nextUpdateAt} >= ((${filters.updateVan}::date)::timestamp at time zone 'Europe/Brussels')`,
+    );
+  }
+  if (filters.updateTot) {
+    conditions.push(
+      sql`${environments.nextUpdateAt} < ((${filters.updateTot}::date + 1)::timestamp at time zone 'Europe/Brussels')`,
+    );
+  }
+  if (filters.versieLager) {
+    // Numeric comparison per part ("28.10" > "28.5"); non-numeric versions never match.
+    // CASE keeps the cast from running on values that aren't version numbers.
+    conditions.push(
+      sql`case when ${environments.version} ~ '^[0-9]{1,18}([.][0-9]{1,18})*$' then string_to_array(${environments.version}, '.')::bigint[] < string_to_array(${filters.versieLager}, '.')::bigint[] else false end`,
+    );
+  }
   return conditions.length > 0 ? and(...conditions) : undefined;
 }
 
 // Explicit names: Drizzle leaves column names unqualified in some selects (see customers).
 const updateCountSql = sql<
   number | null
->`case when environment.details_last_sync_at is null then null else (select count(*) from environment_app a where a.environment_id = environment.id and a.available_version is not null) end`.mapWith(
+>`case when environment.update_targets is null then null else (select count(*) from environment_app a where a.environment_id = environment.id and a.available_version is not null) end`.mapWith(
   (value: unknown) => (value === null ? null : Number(value)),
 );
 
@@ -77,6 +113,11 @@ export async function listEnvironmentRows(
       webClientLoginUrl: environments.webClientLoginUrl,
       lastFetchedAt: environments.lastFetchedAt,
       updateCount: updateCountSql,
+      detailsFetched: sql<boolean>`${environments.updateTargets} is not null`,
+      nextUpdateVersion: environments.nextUpdateVersion,
+      nextUpdateAvailable: environments.nextUpdateAvailable,
+      nextUpdateAt: environments.nextUpdateAt,
+      nextUpdateExpectedMonth: environments.nextUpdateExpectedMonth,
       tenantId: tenants.id,
       tenantName: tenants.name,
       customerId: customers.id,
@@ -91,6 +132,24 @@ export async function listEnvironmentRows(
       sql`case when ${environments.type} = 'Production' then 0 else 1 end`,
       sql`lower(${environments.name})`,
     );
+}
+
+/**
+ * Environments that match the filters apart from the details filters, but whose details
+ * were never fetched successfully (update targets are always stored on success): the details filters can't match them, so the user is told.
+ */
+export async function countEnvironmentsWithoutDetails(
+  filters: EnvironmentFilters,
+): Promise<number> {
+  const [row] = await db()
+    .select({ value: count() })
+    .from(environments)
+    .innerJoin(tenants, eq(tenants.id, environments.tenantId))
+    .innerJoin(customers, eq(customers.id, tenants.customerId))
+    .where(
+      and(filterConditions(withoutDetailsFilters(filters)), isNull(environments.updateTargets)),
+    );
+  return row?.value ?? 0;
 }
 
 /** Values that occur in the data, for the filter dropdowns. */

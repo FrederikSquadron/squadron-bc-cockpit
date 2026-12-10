@@ -122,9 +122,20 @@ async function syncTargets(targets: SyncTarget[]): Promise<SyncResult[]> {
   if (targets.length === 0) return [];
   try {
     return await withDelegatedTokens((getToken) =>
-      Promise.all(targets.map((target) => syncTarget(target, getToken))),
+      Promise.all(
+        // Isolate each tenant: an unexpected error (e.g. while saving) fails only that one.
+        targets.map((target) =>
+          syncTarget(target, getToken).catch((error: unknown): SyncResult => ({
+            ok: false,
+            tenantId: target.id,
+            tenantName: target.name,
+            failure: toSyncFailure(error),
+          })),
+        ),
+      ),
     );
   } catch (error) {
+    // Only the token session itself (e.g. signed out) fails the whole batch.
     const failure = toSyncFailure(error);
     return targets.map((target) => ({
       ok: false,

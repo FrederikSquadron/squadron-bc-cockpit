@@ -1,15 +1,22 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { safeExternalUrl, statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatMonth } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
 import { describeSyncError } from "@/server/environments/errors";
-import { hasFilters, parseEnvironmentFilters, versionOptions } from "@/server/environments/filters";
 import {
+  hasDetailsFilters,
+  hasFilters,
+  parseEnvironmentFilters,
+  versionOptions,
+} from "@/server/environments/filters";
+import {
+  countEnvironmentsWithoutDetails,
   listEnvironmentRows,
   listFilterOptions,
   listTenantsForSync,
   tenantsNeedingAttention,
+  type EnvironmentListRow,
   type TenantForSync,
 } from "@/server/environments/list";
 import { MAX_DETAILS_BATCH } from "@/server/environments/details";
@@ -32,10 +39,11 @@ export default function EnvironmentsPage({ searchParams }: PageProps<"/omgevinge
 async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, "searchParams">) {
   await requireUser();
   const filters = parseEnvironmentFilters(await searchParams);
-  const [rows, options, syncTenants] = await Promise.all([
+  const [rows, options, syncTenants, withoutDetails] = await Promise.all([
     listEnvironmentRows(filters),
     listFilterOptions(),
     listTenantsForSync(filters.klant),
+    hasDetailsFilters(filters) ? countEnvironmentsWithoutDetails(filters) : Promise.resolve(0),
   ]);
   const filteredCustomer = filters.klant
     ? options.customers.find((customer) => customer.id === filters.klant)
@@ -85,6 +93,15 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
 
       <AttentionNotice neverSynced={attention.neverSynced} failed={attention.failed} />
 
+      {withoutDetails > 0 && (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+          {withoutDetails === 1
+            ? "1 omgeving valt buiten de filters op updates of apps omdat de details ervan nog niet opgehaald zijn."
+            : `${withoutDetails} omgevingen vallen buiten de filters op updates of apps omdat de details ervan nog niet opgehaald zijn.`}{" "}
+          Kies &quot;Details&quot; bij vernieuwen om ze op te halen.
+        </p>
+      )}
+
       <p className="text-sm text-zinc-600">
         {rows.length === 1 ? "1 omgeving" : `${rows.length} omgevingen`} bij{" "}
         {customerCount === 1 ? "1 klant" : `${customerCount} klanten`}
@@ -109,6 +126,7 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                 <th className="px-4 py-2 font-medium">Land</th>
                 <th className="px-4 py-2 font-medium">Status</th>
                 <th className="px-4 py-2 text-right font-medium">Updates</th>
+                <th className="px-4 py-2 font-medium">Volgende update</th>
                 <th className="px-4 py-2 font-medium">Laatst opgehaald</th>
               </tr>
             </thead>
@@ -150,6 +168,9 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                         <span className="text-zinc-500">0</span>
                       )}
                     </td>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      <NextUpdate row={row} />
+                    </td>
                     <td className="px-4 py-2 text-zinc-500">{formatDateTime(row.lastFetchedAt)}</td>
                   </tr>
                 );
@@ -159,6 +180,29 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
         </div>
       )}
     </div>
+  );
+}
+
+/** "28.6 · 15/12/2026", "28.7 · verwacht januari 2027", "Geen" or "—" (never fetched). */
+function NextUpdate({ row }: { row: EnvironmentListRow }) {
+  if (!row.detailsFetched) {
+    return (
+      <span className="text-zinc-400" title="Details nog niet opgehaald">
+        —
+      </span>
+    );
+  }
+  if (!row.nextUpdateVersion) return <span className="text-zinc-500">Geen</span>;
+  const when = row.nextUpdateAt
+    ? formatDate(row.nextUpdateAt)
+    : row.nextUpdateExpectedMonth
+      ? `verwacht ${formatMonth(row.nextUpdateExpectedMonth)}`
+      : null;
+  return (
+    <span>
+      <span className="font-mono text-xs">{row.nextUpdateVersion}</span>
+      {when && <span className="text-zinc-600"> · {when}</span>}
+    </span>
   );
 }
 

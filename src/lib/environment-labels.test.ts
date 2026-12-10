@@ -3,11 +3,30 @@ import {
   appTypeLabel,
   isMicrosoftApp,
   ringLabel,
+  rolloutStatusLabel,
   safeExternalUrl,
   statusLabel,
+  targetTypeLabel,
+  updateStatusLabel,
 } from "./environment-labels";
 
 describe("environment labels", () => {
+  it("labels update and rollout statuses", () => {
+    expect(updateStatusLabel("scheduled")).toBe("Gepland");
+    expect(updateStatusLabel("Scheduled")).toBe("Gepland");
+    expect(updateStatusLabel(null)).toBe("—");
+    expect(rolloutStatusLabel("Postponed")).toBe("Uitgesteld");
+    expect(rolloutStatusLabel("active")).toBe("Actief");
+    expect(rolloutStatusLabel("Other")).toBe("Other");
+  });
+
+  it("labels target version kinds regardless of case", () => {
+    expect(targetTypeLabel("ga")).toBe("GA");
+    expect(targetTypeLabel("GA")).toBe("GA");
+    expect(targetTypeLabel("EarlyAccessPreview")).toBe("Early access preview");
+    expect(targetTypeLabel(null)).toBe("—");
+  });
+
   it("labels release rings", () => {
     expect(ringLabel("Production")).toBe("Productie (algemene releases)");
     expect(ringLabel("Fast")).toBe("Fast");

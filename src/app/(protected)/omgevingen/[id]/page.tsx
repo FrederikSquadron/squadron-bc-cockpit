@@ -16,7 +16,9 @@ import { isDetailsSyncable } from "@/server/environments/details";
 import { describeSyncError } from "@/server/environments/errors";
 import { getEnvironmentDetail } from "@/server/environments/list";
 import { AppsTable } from "./apps-table";
+import { Fact } from "./fact";
 import { RefreshDetailsButton } from "./refresh-details-button";
+import { UpdateCard } from "./update-card";
 
 export default function EnvironmentPage({ params, searchParams }: PageProps<"/omgevingen/[id]">) {
   return (
@@ -94,50 +96,54 @@ async function EnvironmentDetail({
         Omgeving laatst opgehaald {formatDateTime(env.lastFetchedAt)}
       </p>
 
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4">
+          <p className="text-sm text-zinc-600">
+            {env.detailsLastSyncAt
+              ? `Apps en updates laatst opgehaald ${formatDateTime(env.detailsLastSyncAt)}${
+                  env.detailsLastSyncStatus === "error" ? " (mislukt)" : ""
+                }.`
+              : "Apps en updates zijn nog nooit opgehaald."}
+            {!isDetailsSyncable(env.status) &&
+              " Ze worden alleen opgehaald voor actieve omgevingen."}
+          </p>
+          {isDetailsSyncable(env.status) && <RefreshDetailsButton environmentId={env.id} />}
+        </div>
+
+        {error && (
+          <div role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-sm text-red-800">
+            <p>{error.summary}</p>
+            {error.kind === "consent" && (
+              <p>
+                Geef toestemming via de{" "}
+                <Link href={`/klanten/${detail.customerId}`} className="font-medium underline">
+                  klantpagina
+                </Link>
+                .
+              </p>
+            )}
+            <p className="font-mono text-xs break-words text-red-700">
+              {error.code}: {env.detailsLastSyncErrorMessage}
+            </p>
+            {env.updateTargets !== null && (
+              <p className="text-xs">
+                Hieronder staan de gegevens van de laatste geslaagde ophaling.
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
+      <UpdateCard environment={env} />
+
       <Card
         title={
-          env.detailsLastSyncAt ? `Apps (${detail.apps.length}, ${updateCount} met update)` : "Apps"
-        }
-        actions={
-          isDetailsSyncable(env.status) ? (
-            <RefreshDetailsButton environmentId={env.id} />
-          ) : undefined
+          env.detailsLastSyncStatus === "ok" || detail.apps.length > 0
+            ? `Apps (${detail.apps.length}, ${updateCount} met update)`
+            : "Apps"
         }
       >
         <div className="space-y-4">
-          <p className="text-xs text-zinc-500">
-            {env.detailsLastSyncAt
-              ? `Laatst opgehaald ${formatDateTime(env.detailsLastSyncAt)}${
-                  env.detailsLastSyncStatus === "error" ? " (mislukt)" : ""
-                }`
-              : "Nog nooit opgehaald."}
-            {!isDetailsSyncable(env.status) &&
-              " Apps worden alleen opgehaald voor actieve omgevingen."}
-          </p>
-
-          {error && (
-            <div role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-sm text-red-800">
-              <p>{error.summary}</p>
-              {error.kind === "consent" && (
-                <p>
-                  Geef toestemming via de{" "}
-                  <Link href={`/klanten/${detail.customerId}`} className="font-medium underline">
-                    klantpagina
-                  </Link>
-                  .
-                </p>
-              )}
-              <p className="font-mono text-xs break-words text-red-700">
-                {error.code}: {env.detailsLastSyncErrorMessage}
-              </p>
-              {detail.apps.length > 0 && (
-                <p className="text-xs">
-                  Hieronder staan de gegevens van de laatste geslaagde ophaling.
-                </p>
-              )}
-            </div>
-          )}
-
           {detail.apps.length > 0 ? (
             <AppsTable
               initialOnlyUpdates={updates === "1"}
@@ -156,21 +162,12 @@ async function EnvironmentDetail({
               }))}
             />
           ) : (
-            env.detailsLastSyncStatus === "ok" && (
-              <p className="text-sm text-zinc-600">Geen apps gevonden.</p>
-            )
+            <p className="text-sm text-zinc-600">
+              {env.detailsLastSyncStatus === "ok" ? "Geen apps gevonden." : "Nog niet opgehaald."}
+            </p>
           )}
         </div>
       </Card>
     </>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <dt className="text-xs text-zinc-500">{label}</dt>
-      <dd className="text-zinc-900">{children}</dd>
-    </div>
   );
 }

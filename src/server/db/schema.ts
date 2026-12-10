@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { UpdateTarget } from "@/server/bc-admin/updates";
 
 /** Audit columns shared by business tables; "by" holds the user's e-mail. */
 const auditColumns = {
@@ -85,6 +95,30 @@ export const environments = pgTable(
     detailsLastSyncStatus: text("details_last_sync_status", { enum: ["ok", "error"] }),
     detailsLastSyncErrorCode: text("details_last_sync_error_code"),
     detailsLastSyncErrorMessage: text("details_last_sync_error_message"),
+    /** Next BC update: the selected target version (fetched with the details). */
+    nextUpdateVersion: text("next_update_version"),
+    /** False when the selected version isn't released yet (planned version). */
+    nextUpdateAvailable: boolean("next_update_available"),
+    /** E.g. "scheduled". */
+    nextUpdateStatus: text("next_update_status"),
+    nextUpdateAt: timestamp("next_update_at", { withTimezone: true }),
+    /** Last date the update to this version can be scheduled for. */
+    nextUpdateLatestAt: timestamp("next_update_latest_at", { withTimezone: true }),
+    nextUpdateIgnoreWindow: boolean("next_update_ignore_window"),
+    /** E.g. "Active", "UnderMaintenance", "Postponed". */
+    nextUpdateRolloutStatus: text("next_update_rollout_status"),
+    /** Expected release month of a planned version, "YYYY-MM". */
+    nextUpdateExpectedMonth: text("next_update_expected_month"),
+    latestAvailableVersion: text("latest_available_version"),
+    /** All target versions, as parsed from the API. */
+    updateTargets: jsonb("update_targets").$type<UpdateTarget[]>(),
+    /** Update window in the environment's time zone ("HH:mm"). */
+    updateWindowStart: text("update_window_start"),
+    updateWindowEnd: text("update_window_end"),
+    /** Windows time zone ID, e.g. "Romance Standard Time". */
+    updateWindowTimeZone: text("update_window_time_zone"),
+    updatesRaw: jsonb("updates_raw"),
+    updateSettingsRaw: jsonb("update_settings_raw"),
   },
   (table) => [uniqueIndex("environment_tenant_id_name_uq").on(table.tenantId, table.name)],
 );

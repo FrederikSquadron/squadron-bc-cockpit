@@ -14,7 +14,7 @@ type Mode = "environments" | "details" | "everything";
 
 const MODE_LABELS: Record<Mode, string> = {
   environments: "Omgevingen",
-  details: "Details (apps en updates)",
+  details: "Details (apps, updates en updatevenster)",
   everything: "Alles",
 };
 

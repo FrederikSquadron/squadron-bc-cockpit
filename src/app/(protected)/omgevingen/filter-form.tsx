@@ -15,6 +15,11 @@ export type FilterFormProps = {
     land?: string;
     status?: string;
     q?: string;
+    updateVan?: string;
+    updateTot?: string;
+    appUpdates?: string;
+    app?: string;
+    versieLager?: string;
   };
   options: {
     customers: Option[];
@@ -25,6 +30,11 @@ export type FilterFormProps = {
   };
   hasFilters: boolean;
 };
+
+const APP_UPDATE_OPTIONS: Option[] = [
+  { value: "ja", label: "Ja" },
+  { value: "nee", label: "Nee" },
+];
 
 const selectClass =
   "block w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500";
@@ -107,6 +117,43 @@ export function FilterForm({ values, options, hasFilters }: FilterFormProps) {
           </button>
         </div>
       </Labeled>
+      <Labeled label="Update gepland van" htmlFor="filter-updateVan">
+        <Input id="filter-updateVan" name="updateVan" type="date" defaultValue={values.updateVan} />
+      </Labeled>
+      <Labeled label="Update gepland tot en met" htmlFor="filter-updateTot">
+        <Input id="filter-updateTot" name="updateTot" type="date" defaultValue={values.updateTot} />
+      </Labeled>
+      <FilterSelect
+        name="appUpdates"
+        label="AppSource-updates"
+        value={values.appUpdates}
+        options={APP_UPDATE_OPTIONS}
+      />
+      <Labeled label="Geïnstalleerde app" htmlFor="filter-app">
+        <Input
+          id="filter-app"
+          name="app"
+          defaultValue={values.app}
+          placeholder="Naam of uitgever"
+        />
+      </Labeled>
+      <Labeled label="Versie lager dan" htmlFor="filter-versieLager">
+        <Input
+          id="filter-versieLager"
+          name="versieLager"
+          defaultValue={values.versieLager}
+          placeholder="bv. 28.5"
+          inputMode="decimal"
+        />
+      </Labeled>
+      <div className="flex items-end">
+        <button
+          type="submit"
+          className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm hover:bg-zinc-100"
+        >
+          Toepassen
+        </button>
+      </div>
       {hasFilters && (
         <div className="sm:col-span-3 lg:col-span-6">
           <Link href="/omgevingen" className="text-sm text-zinc-600 hover:underline">

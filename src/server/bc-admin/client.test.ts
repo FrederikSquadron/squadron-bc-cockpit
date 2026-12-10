@@ -62,6 +62,20 @@ describe("bcAdminGet", () => {
     expect(error).toMatchObject({ status: 403, apiCode: "Unauthorized", message: "No access" });
   });
 
+  it("returns null for an empty or null body", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(bcAdminGet("/x", TENANT)).resolves.toBeNull();
+    fetchMock.mockResolvedValueOnce(new Response("null", { status: 200 }));
+    await expect(bcAdminGet("/x", TENANT)).resolves.toBeNull();
+  });
+
+  it("rejects a body that is not JSON", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 200 }));
+    await expect(bcAdminGet("/x", TENANT)).rejects.toMatchObject({
+      apiCode: "UnexpectedResponse",
+    });
+  });
+
   it("maps a network failure to status 0", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
     const error = await bcAdminGet("/x", TENANT).catch((e: unknown) => e);
