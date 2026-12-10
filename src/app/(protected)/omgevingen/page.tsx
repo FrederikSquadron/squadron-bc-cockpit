@@ -1,0 +1,209 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { safeExternalUrl, statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
+import { formatDateTime } from "@/lib/format";
+import { requireUser } from "@/server/auth/session";
+import { describeSyncError } from "@/server/environments/errors";
+import { hasFilters, parseEnvironmentFilters, versionOptions } from "@/server/environments/filters";
+import {
+  listEnvironmentRows,
+  listFilterOptions,
+  listTenantsForSync,
+  tenantsNeedingAttention,
+  type TenantForSync,
+} from "@/server/environments/list";
+import { MAX_SYNC_BATCH } from "@/server/environments/service";
+import { FilterForm } from "./filter-form";
+import { RefreshAll } from "./refresh-all";
+
+export default function EnvironmentsPage({ searchParams }: PageProps<"/omgevingen">) {
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">Omgevingen</h1>
+      <Suspense fallback={<p className="text-sm text-zinc-500">Omgevingen laden…</p>}>
+        <EnvironmentList searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, "searchParams">) {
+  await requireUser();
+  const filters = parseEnvironmentFilters(await searchParams);
+  const [rows, options, syncTenants] = await Promise.all([
+    listEnvironmentRows(filters),
+    listFilterOptions(),
+    listTenantsForSync(filters.klant),
+  ]);
+  const filteredCustomer = filters.klant
+    ? options.customers.find((customer) => customer.id === filters.klant)
+    : undefined;
+  const customerCount = new Set(rows.map((row) => row.customerId)).size;
+  const attention = tenantsNeedingAttention(syncTenants);
+
+  return (
+    <div className="space-y-4">
+      <FilterForm
+        values={filters}
+        hasFilters={hasFilters(filters)}
+        options={{
+          customers: options.customers.map((c) => ({ value: c.id, label: c.name })),
+          types: options.types.map((t) => ({ value: t, label: typeLabel(t) })),
+          versions: versionOptions(options.versions),
+          countries: options.countries.map((c) => ({ value: c, label: c })),
+          statuses: options.statuses.map((s) => ({ value: s, label: statusLabel(s) })),
+        }}
+      />
+
+      <RefreshAll
+        targets={syncTenants.map((tenant) => ({
+          tenantId: tenant.tenantId,
+          label:
+            tenant.tenantName === tenant.customerName
+              ? tenant.customerName
+              : `${tenant.customerName} / ${tenant.tenantName}`,
+        }))}
+        batchSize={MAX_SYNC_BATCH}
+        scopeLabel={filteredCustomer ? `klant ${filteredCustomer.name}` : "alle klanten"}
+      />
+
+      <AttentionNotice neverSynced={attention.neverSynced} failed={attention.failed} />
+
+      <p className="text-sm text-zinc-600">
+        {rows.length === 1 ? "1 omgeving" : `${rows.length} omgevingen`} bij{" "}
+        {customerCount === 1 ? "1 klant" : `${customerCount} klanten`}
+      </p>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-zinc-600">
+          {hasFilters(filters)
+            ? "Geen omgevingen voor deze filters."
+            : 'Nog geen omgevingen opgehaald. Gebruik "Alles vernieuwen" of haal ze op bij een klant.'}
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
+              <tr>
+                <th className="px-4 py-2 font-medium">Klant</th>
+                <th className="px-4 py-2 font-medium">Tenant</th>
+                <th className="px-4 py-2 font-medium">Omgeving</th>
+                <th className="px-4 py-2 font-medium">Type</th>
+                <th className="px-4 py-2 font-medium">Versie</th>
+                <th className="px-4 py-2 font-medium">Land</th>
+                <th className="px-4 py-2 font-medium">Status</th>
+                <th className="px-4 py-2 font-medium">Laatst opgehaald</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {rows.map((row) => {
+                const url = safeExternalUrl(row.webClientLoginUrl);
+                return (
+                  <tr key={row.id} className="hover:bg-zinc-50">
+                    <td className="px-4 py-2">
+                      <Link href={`/klanten/${row.customerId}`} className="hover:underline">
+                        {row.customerName}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2 text-zinc-600">{row.tenantName}</td>
+                    <td className="px-4 py-2 font-medium">
+                      {url ? (
+                        <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
+                          {row.name}
+                        </a>
+                      ) : (
+                        row.name
+                      )}
+                    </td>
+                    <td className="px-4 py-2">{typeLabel(row.type)}</td>
+                    <td className="px-4 py-2 font-mono text-xs">{row.version ?? "—"}</td>
+                    <td className="px-4 py-2">{row.countryCode ?? "—"}</td>
+                    <td className="px-4 py-2">
+                      <span className={`rounded px-1.5 py-0.5 text-xs ${statusClass(row.status)}`}>
+                        {statusLabel(row.status)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2 text-zinc-500">{formatDateTime(row.lastFetchedAt)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const MAX_LISTED = 10;
+
+/** Warns that the list is incomplete for tenants that were never or not successfully fetched. */
+function AttentionNotice({
+  neverSynced,
+  failed,
+}: {
+  neverSynced: TenantForSync[];
+  failed: TenantForSync[];
+}) {
+  if (neverSynced.length === 0 && failed.length === 0) return null;
+  return (
+    <div className="space-y-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="font-medium">De lijst is mogelijk onvolledig.</p>
+      {neverSynced.length > 0 && (
+        <TenantLinks
+          intro={
+            neverSynced.length === 1
+              ? "1 tenant is nog nooit opgehaald:"
+              : `${neverSynced.length} tenants zijn nog nooit opgehaald:`
+          }
+          tenants={neverSynced}
+        />
+      )}
+      {failed.length > 0 && (
+        <TenantLinks
+          intro={
+            failed.length === 1
+              ? "Bij 1 tenant mislukte de laatste ophaling (hieronder de oudere gegevens):"
+              : `Bij ${failed.length} tenants mislukte de laatste ophaling (hieronder de oudere gegevens):`
+          }
+          tenants={failed}
+          showError
+        />
+      )}
+    </div>
+  );
+}
+
+function TenantLinks({
+  intro,
+  tenants,
+  showError = false,
+}: {
+  intro: string;
+  tenants: TenantForSync[];
+  showError?: boolean;
+}) {
+  const shown = tenants.slice(0, MAX_LISTED);
+  return (
+    <div>
+      <p>{intro}</p>
+      <ul className="list-disc pl-5">
+        {shown.map((tenant) => (
+          <li key={tenant.tenantId}>
+            <Link href={`/klanten/${tenant.customerId}`} className="underline">
+              {tenant.customerName}
+            </Link>
+            {tenant.tenantName !== tenant.customerName && ` / ${tenant.tenantName}`}
+            {showError && tenant.lastSyncErrorCode && (
+              <span className="text-amber-800">
+                {" "}
+                – {describeSyncError(tenant.lastSyncErrorCode).summary}
+              </span>
+            )}
+          </li>
+        ))}
+        {tenants.length > MAX_LISTED && <li>en nog {tenants.length - MAX_LISTED} andere</li>}
+      </ul>
+    </div>
+  );
+}

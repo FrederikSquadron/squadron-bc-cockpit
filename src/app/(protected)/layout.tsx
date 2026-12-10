@@ -29,7 +29,10 @@ export default function ProtectedLayout({ children }: LayoutProps<"/">) {
   );
 }
 
-const NAV_ITEMS = [{ href: "/klanten", label: "Klanten" }];
+const NAV_ITEMS = [
+  { href: "/klanten", label: "Klanten" },
+  { href: "/omgevingen", label: "Omgevingen" },
+];
 
 function NavLinks({ withActiveState = false }: { withActiveState?: boolean }) {
   return NAV_ITEMS.map((item) =>

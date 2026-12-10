@@ -93,3 +93,13 @@ export function describeSyncError(code: string): { kind: SyncErrorKind; summary:
   }
   return { kind: "other", summary: "Onbekende fout bij het ophalen van de omgevingen." };
 }
+
+/** Dutch one-line outcome of a sync, for the interface. */
+export function syncResultMessage(
+  result: { ok: true; count: number } | { ok: false; failure: SyncFailure },
+): string {
+  if (result.ok) {
+    return result.count === 1 ? "1 omgeving opgehaald." : `${result.count} omgevingen opgehaald.`;
+  }
+  return `${describeSyncError(result.failure.code).summary} (${result.failure.code})`;
+}

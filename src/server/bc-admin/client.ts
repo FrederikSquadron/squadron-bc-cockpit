@@ -1,5 +1,5 @@
 import "server-only";
-import { acquireDelegatedToken } from "@/server/auth/tokens";
+import { acquireDelegatedToken, type TokenAcquirer } from "@/server/auth/tokens";
 
 /**
  * Business Central administration center API.
@@ -52,10 +52,15 @@ export function parseErrorBody(text: string): { code?: string; message?: string 
 
 /**
  * GETs an Admin Center API path (relative to `/admin/{version}`) in a customer tenant,
- * on behalf of the signed-in user (delegated, via GDAP).
+ * on behalf of the signed-in user (delegated, via GDAP). Pass `getToken` to share one
+ * token session between parallel calls (see `withDelegatedTokens`).
  */
-export async function bcAdminGet<T>(path: string, entraTenantId: string): Promise<T> {
-  const token = await acquireDelegatedToken([BC_ADMIN_SCOPE], entraTenantId);
+export async function bcAdminGet<T>(
+  path: string,
+  entraTenantId: string,
+  getToken: TokenAcquirer = acquireDelegatedToken,
+): Promise<T> {
+  const token = await getToken([BC_ADMIN_SCOPE], entraTenantId);
   const url = `${BC_ADMIN_BASE_URL}/admin/${BC_ADMIN_API_VERSION}${path}`;
 
   let response: Response;

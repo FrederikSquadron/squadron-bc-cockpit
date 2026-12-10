@@ -1,33 +1,10 @@
 import { Card } from "@/components/ui";
+import { statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
 import { formatDateTime } from "@/lib/format";
 import type { Environment, Tenant } from "@/server/db/schema";
 import { describeSyncError } from "@/server/environments/errors";
 import { syncCustomerAction, syncTenantAction } from "../actions";
 import { SyncButton } from "../sync-button";
-
-/** Dutch labels for the environment status values documented for the Admin Center API. */
-const STATUS_LABELS: Record<string, string> = {
-  Active: "Actief",
-  NotReady: "Niet klaar",
-  Preparing: "Wordt voorbereid",
-  Upgrading: "Wordt bijgewerkt",
-  Removing: "Wordt verwijderd",
-  CreatingFailed: "Aanmaken mislukt",
-  RemovingFailed: "Verwijderen mislukt",
-  SoftDeleting: "Wordt verwijderd (herstelbaar)",
-  SoftDeletingFailed: "Verwijderen mislukt",
-  SoftDeleted: "Verwijderd (herstelbaar)",
-  Recovering: "Wordt hersteld",
-  RecoveringFailed: "Herstellen mislukt",
-};
-
-const TYPE_LABELS: Record<string, string> = { Production: "Productie", Sandbox: "Sandbox" };
-
-function statusClass(status: string | null): string {
-  if (status === "Active") return "bg-green-50 text-green-800";
-  if (status?.endsWith("Failed")) return "bg-red-50 text-red-800";
-  return "bg-zinc-100 text-zinc-700";
-}
 
 export function EnvironmentsSection({
   customerId,
@@ -178,12 +155,12 @@ function TenantEnvironments({
                       env.name
                     )}
                   </td>
-                  <td className="py-2 pr-4">{TYPE_LABELS[env.type] ?? env.type}</td>
+                  <td className="py-2 pr-4">{typeLabel(env.type)}</td>
                   <td className="py-2 pr-4 font-mono text-xs">{env.version ?? "—"}</td>
                   <td className="py-2 pr-4">{env.countryCode ?? "—"}</td>
                   <td className="py-2 pr-4">
                     <span className={`rounded px-1.5 py-0.5 text-xs ${statusClass(env.status)}`}>
-                      {env.status ? (STATUS_LABELS[env.status] ?? env.status) : "—"}
+                      {statusLabel(env.status)}
                     </span>
                   </td>
                   <td className="py-2 text-zinc-500">{formatDateTime(env.lastFetchedAt)}</td>

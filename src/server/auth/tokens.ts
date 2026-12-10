@@ -29,12 +29,19 @@ function entraCodeOf(message: string): string | undefined {
   return message.match(/AADSTS\d+/)?.[0];
 }
 
+/** Acquires a delegated access token for the given scopes and (optional) tenant. */
+export type TokenAcquirer = (scopes: string[], tenantId?: string) => Promise<string>;
+
 /**
- * Acquires a delegated access token for the signed-in user, silently, from the
- * session's MSAL token cache. `tenantId` selects the authority: Squadron's own
- * tenant by default, or a customer tenant (GDAP) later on.
+ * Loads the session's MSAL token cache once and hands out an acquirer that gets
+ * delegated tokens for the signed-in user, silently. `tenantId` selects the authority:
+ * Squadron's own tenant by default, or a customer tenant (GDAP). Calls may run in
+ * parallel: they share one MSAL client and cache, which is saved once at the end, so
+ * concurrent requests don't overwrite each other's tokens.
  */
-export async function acquireDelegatedToken(scopes: string[], tenantId?: string): Promise<string> {
+export async function withDelegatedTokens<T>(
+  fn: (acquire: TokenAcquirer) => Promise<T>,
+): Promise<T> {
   const state = await getSessionTokenState();
   if (!state) throw new TokenError("no_session", "No valid session");
 
@@ -46,30 +53,41 @@ export async function acquireDelegatedToken(scopes: string[], tenantId?: string)
   const account = await cache.getAccountByHomeId(state.homeAccountId);
   if (!account) throw new TokenError("interaction_required", "Account not found in token cache");
 
-  try {
-    const result = await client.acquireTokenSilent({
-      account,
-      scopes,
-      authority: authorityFor(tenantId),
-    });
-    if (!result?.accessToken) throw new TokenError("failed", "Empty token response");
-    return result.accessToken;
-  } catch (error) {
-    if (error instanceof TokenError) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    const entraCode = entraCodeOf(message);
-    if (error instanceof InteractionRequiredAuthError) {
-      const consent = error.errorCode === "consent_required" || entraCode === "AADSTS65001";
-      throw new TokenError(
-        consent ? "consent_required" : "interaction_required",
-        message,
-        entraCode,
-      );
+  const acquire: TokenAcquirer = async (scopes, tenantId) => {
+    try {
+      const result = await client.acquireTokenSilent({
+        account,
+        scopes,
+        authority: authorityFor(tenantId),
+      });
+      if (!result?.accessToken) throw new TokenError("failed", "Empty token response");
+      return result.accessToken;
+    } catch (error) {
+      if (error instanceof TokenError) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      const entraCode = entraCodeOf(message);
+      if (error instanceof InteractionRequiredAuthError) {
+        const consent = error.errorCode === "consent_required" || entraCode === "AADSTS65001";
+        throw new TokenError(
+          consent ? "consent_required" : "interaction_required",
+          message,
+          entraCode,
+        );
+      }
+      throw new TokenError("failed", message, entraCode);
     }
-    throw new TokenError("failed", message, entraCode);
+  };
+
+  try {
+    return await fn(acquire);
   } finally {
     // Persist refreshed tokens (MSAL may have rotated the refresh token).
     const after = cache.serialize();
     if (after !== before) await saveSessionTokenCache(state.idHash, after);
   }
+}
+
+/** Acquires one delegated token; see `withDelegatedTokens`. */
+export function acquireDelegatedToken(scopes: string[], tenantId?: string): Promise<string> {
+  return withDelegatedTokens((acquire) => acquire(scopes, tenantId));
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { withDelegatedTokens, type TokenAcquirer } from "@/server/auth/tokens";
 import { listEnvironments, type AdminEnvironment } from "@/server/bc-admin/environments";
 import { isGuid } from "@/server/customers/validation";
 import { db } from "@/server/db/client";
@@ -9,8 +10,8 @@ import { isUserSessionFailure, toSyncFailure, type SyncFailure } from "./errors"
 const dbNow = sql`now()`;
 
 export type SyncResult =
-  | { ok: true; tenantName: string; count: number }
-  | { ok: false; tenantName: string; failure: SyncFailure };
+  | { ok: true; tenantId: string; tenantName: string; count: number }
+  | { ok: false; tenantId: string; tenantName: string; failure: SyncFailure };
 
 /** Environments of the given tenants (database IDs), grouped per tenant ID. */
 export async function listEnvironmentsByTenant(
@@ -47,26 +48,23 @@ export function toEnvironmentValues(env: AdminEnvironment) {
   };
 }
 
+type SyncTarget = { id: string; name: string; entraTenantId: string };
+
+const syncTargetColumns = {
+  id: tenants.id,
+  name: tenants.name,
+  entraTenantId: tenants.entraTenantId,
+};
+
 /**
  * Fetches the environments of one tenant from the Admin Center API (delegated, as the
  * signed-in user) and replaces the stored copy. On failure the stored environments are
- * kept and the error is recorded on the tenant.
+ * kept and the error is recorded on the tenant. Never throws for API or token errors.
  */
-export async function syncTenantEnvironments(
-  customerId: string,
-  tenantId: string,
-): Promise<SyncResult | null> {
-  if (!isGuid(customerId) || !isGuid(tenantId)) return null;
-  const [tenant] = await db()
-    .select({ id: tenants.id, name: tenants.name, entraTenantId: tenants.entraTenantId })
-    .from(tenants)
-    .where(and(eq(tenants.id, tenantId), eq(tenants.customerId, customerId)))
-    .limit(1);
-  if (!tenant) return null;
-
+async function syncTarget(tenant: SyncTarget, getToken: TokenAcquirer): Promise<SyncResult> {
   let fetched: AdminEnvironment[];
   try {
-    fetched = await listEnvironments(tenant.entraTenantId);
+    fetched = await listEnvironments(tenant.entraTenantId, getToken);
   } catch (error) {
     const failure = toSyncFailure(error);
     if (!isUserSessionFailure(failure.code)) {
@@ -80,7 +78,7 @@ export async function syncTenantEnvironments(
         })
         .where(eq(tenants.id, tenant.id));
     }
-    return { ok: false, tenantName: tenant.name, failure };
+    return { ok: false, tenantId: tenant.id, tenantName: tenant.name, failure };
   }
 
   const names = fetched.map((env) => env.name);
@@ -113,24 +111,67 @@ export async function syncTenantEnvironments(
         });
     }),
   ]);
-  return { ok: true, tenantName: tenant.name, count: fetched.length };
+  return { ok: true, tenantId: tenant.id, tenantName: tenant.name, count: fetched.length };
 }
 
 /**
- * Syncs all tenants of a customer, one after the other: the calls share the session's
- * token cache, which is written back after each token request.
+ * Syncs the given tenants in parallel within one token session. If the session itself
+ * is unusable (expired, sign-in needed), every tenant gets that failure.
  */
+async function syncTargets(targets: SyncTarget[]): Promise<SyncResult[]> {
+  if (targets.length === 0) return [];
+  try {
+    return await withDelegatedTokens((getToken) =>
+      Promise.all(targets.map((target) => syncTarget(target, getToken))),
+    );
+  } catch (error) {
+    const failure = toSyncFailure(error);
+    return targets.map((target) => ({
+      ok: false,
+      tenantId: target.id,
+      tenantName: target.name,
+      failure,
+    }));
+  }
+}
+
+/** Syncs one tenant of a customer; null if the tenant doesn't belong to that customer. */
+export async function syncTenantEnvironments(
+  customerId: string,
+  tenantId: string,
+): Promise<SyncResult | null> {
+  if (!isGuid(customerId) || !isGuid(tenantId)) return null;
+  const [tenant] = await db()
+    .select(syncTargetColumns)
+    .from(tenants)
+    .where(and(eq(tenants.id, tenantId), eq(tenants.customerId, customerId)))
+    .limit(1);
+  if (!tenant) return null;
+  const [result] = await syncTargets([tenant]);
+  return result;
+}
+
+/** Syncs all tenants of a customer, in parallel. */
 export async function syncCustomerEnvironments(customerId: string): Promise<SyncResult[]> {
   if (!isGuid(customerId)) return [];
   const customerTenants = await db()
-    .select({ id: tenants.id })
+    .select(syncTargetColumns)
     .from(tenants)
     .where(eq(tenants.customerId, customerId))
     .orderBy(sql`lower(${tenants.name})`);
-  const results: SyncResult[] = [];
-  for (const tenant of customerTenants) {
-    const result = await syncTenantEnvironments(customerId, tenant.id);
-    if (result) results.push(result);
-  }
-  return results;
+  return syncTargets(customerTenants);
+}
+
+/** Most tenants synced in one call; the browser sends larger sets in batches. */
+export const MAX_SYNC_BATCH = 3;
+
+/** Syncs a small batch of tenants by ID, in parallel. Unknown IDs are skipped. */
+export async function syncTenantsById(tenantIds: string[]): Promise<SyncResult[]> {
+  const ids = [...new Set(tenantIds)].filter(isGuid).slice(0, MAX_SYNC_BATCH);
+  if (ids.length === 0) return [];
+  const targets = await db()
+    .select(syncTargetColumns)
+    .from(tenants)
+    .where(inArray(tenants.id, ids));
+  return syncTargets(targets);
 }

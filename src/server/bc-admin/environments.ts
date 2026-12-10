@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import type { TokenAcquirer } from "@/server/auth/tokens";
 import { BcAdminError, bcAdminGet } from "./client";
 
 /**
@@ -81,10 +82,14 @@ export function parseEnvironmentsResponse(body: unknown): AdminEnvironment[] {
 }
 
 /** Lists the Business Central environments of a customer tenant. */
-export async function listEnvironments(entraTenantId: string): Promise<AdminEnvironment[]> {
+export async function listEnvironments(
+  entraTenantId: string,
+  getToken?: TokenAcquirer,
+): Promise<AdminEnvironment[]> {
   const body = await bcAdminGet<unknown>(
     "/applications/BusinessCentral/environments",
     entraTenantId,
+    getToken,
   );
   return parseEnvironmentsResponse(body);
 }

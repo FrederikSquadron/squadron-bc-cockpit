@@ -14,7 +14,7 @@ import {
 } from "@/server/customers/service";
 import { importTenants } from "@/server/customers/import";
 import { parseImportForm } from "@/server/customers/import-input";
-import { describeSyncError } from "@/server/environments/errors";
+import { syncResultMessage } from "@/server/environments/errors";
 import {
   syncCustomerEnvironments,
   syncTenantEnvironments,
@@ -114,22 +114,11 @@ export async function deleteTenantAction(customerId: string, tenantId: string, _
 function toSyncState(results: SyncResult[]): SyncState {
   return {
     status: "done",
-    results: results.map((result) =>
-      result.ok
-        ? {
-            tenantName: result.tenantName,
-            ok: true,
-            message:
-              result.count === 1
-                ? "1 omgeving opgehaald."
-                : `${result.count} omgevingen opgehaald.`,
-          }
-        : {
-            tenantName: result.tenantName,
-            ok: false,
-            message: `${describeSyncError(result.failure.code).summary} (${result.failure.code})`,
-          },
-    ),
+    results: results.map((result) => ({
+      tenantName: result.tenantName,
+      ok: result.ok,
+      message: syncResultMessage(result),
+    })),
   };
 }
 

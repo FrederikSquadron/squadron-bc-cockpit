@@ -15,7 +15,8 @@ vi.mock("@/server/auth/tokens", () => {
 
 const { TokenError } = await import("@/server/auth/tokens");
 const { BcAdminError } = await import("@/server/bc-admin/client");
-const { describeSyncError, isUserSessionFailure, toSyncFailure } = await import("./errors");
+const { describeSyncError, isUserSessionFailure, syncResultMessage, toSyncFailure } =
+  await import("./errors");
 
 describe("toSyncFailure", () => {
   it("uses the Entra code of a token error", () => {
@@ -72,5 +73,21 @@ describe("isUserSessionFailure", () => {
     expect(isUserSessionFailure("token_no_session")).toBe(true);
     expect(isUserSessionFailure("token_interaction_required")).toBe(true);
     expect(isUserSessionFailure("AADSTS65001")).toBe(false);
+  });
+});
+
+describe("syncResultMessage", () => {
+  it("counts fetched environments", () => {
+    expect(syncResultMessage({ ok: true, count: 1 })).toBe("1 omgeving opgehaald.");
+    expect(syncResultMessage({ ok: true, count: 3 })).toBe("3 omgevingen opgehaald.");
+  });
+
+  it("explains a failure and keeps the code", () => {
+    const message = syncResultMessage({
+      ok: false,
+      failure: { code: "AADSTS65001", message: "x" },
+    });
+    expect(message).toContain("toestemming");
+    expect(message).toContain("(AADSTS65001)");
   });
 });
