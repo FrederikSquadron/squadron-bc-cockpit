@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { env, isSecureDeployment } from "@/server/config/env";
@@ -14,6 +14,13 @@ export type CurrentUser = {
   name: string;
   email: string;
 };
+
+/**
+ * All session time checks use the database clock (`now()`), never `new Date()`:
+ * one clock for issuing and checking, and no current-time reads during
+ * rendering (Cache Components / Partial Prefetching reject those).
+ */
+const dbNow = sql`now()`;
 
 export type NewSession = {
   userObjectId: string;
@@ -31,10 +38,9 @@ export type NewSession = {
  */
 export async function createSession(input: NewSession): Promise<void> {
   const sessionId = randomToken();
-  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
 
   // Opportunistic cleanup of expired sessions.
-  await db().delete(authSessions).where(lt(authSessions.expiresAt, new Date()));
+  await db().delete(authSessions).where(lt(authSessions.expiresAt, dbNow));
 
   await db()
     .insert(authSessions)
@@ -46,7 +52,7 @@ export async function createSession(input: NewSession): Promise<void> {
       userName: input.userName,
       userEmail: input.userEmail,
       tokenCache: encrypt(input.serializedTokenCache, env().SESSION_ENCRYPTION_KEY, "token-cache"),
-      expiresAt,
+      expiresAt: sql`now() + make_interval(secs => ${SESSION_MAX_AGE_SECONDS})`,
     });
 
   (await cookies()).set(SESSION_COOKIE, sessionId, {
@@ -70,7 +76,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
       email: authSessions.userEmail,
     })
     .from(authSessions)
-    .where(and(eq(authSessions.idHash, sha256(sessionId)), gt(authSessions.expiresAt, new Date())))
+    .where(and(eq(authSessions.idHash, sha256(sessionId)), gt(authSessions.expiresAt, dbNow)))
     .limit(1);
 
   return row ?? null;
