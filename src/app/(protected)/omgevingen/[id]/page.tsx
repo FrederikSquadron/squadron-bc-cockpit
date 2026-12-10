@@ -13,6 +13,7 @@ import { formatDateTime, formatMonth } from "@/lib/format";
 import { toBrusselsParts } from "@/lib/time";
 import { formatUpdateWindow } from "@/lib/update-window";
 import { environmentListHref } from "@/lib/links";
+import { addOnNamesByApp } from "@/server/add-ons/service";
 import { requireUser } from "@/server/auth/session";
 import { isDetailsSyncable } from "@/server/environments/details";
 import { describeSyncError } from "@/server/environments/errors";
@@ -65,6 +66,7 @@ async function EnvironmentDetail({
     openOperationStatusByApp(id),
   ]);
   if (!detail) notFound();
+  const addOnsByApp = await addOnNamesByApp(detail.apps.map((app) => app.appId));
 
   const env = detail.environment;
   // Write actions only on active environments (BC refuses the others anyway).
@@ -220,6 +222,7 @@ async function EnvironmentDetail({
                 requirementCount: Array.isArray(app.updateRequirements)
                   ? app.updateRequirements.length
                   : 0,
+                addOns: addOnsByApp.get(app.appId.toLowerCase()) ?? [],
               }))}
             />
           ) : (

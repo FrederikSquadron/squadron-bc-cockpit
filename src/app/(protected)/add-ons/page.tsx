@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { LinkButton } from "@/components/ui";
+import { environmentListHref } from "@/lib/links";
 import { listAddOns } from "@/server/add-ons/service";
 import { requireUser } from "@/server/auth/session";
 
@@ -44,6 +45,7 @@ async function AddOnList() {
             <th className="px-4 py-2 font-medium">Omschrijving</th>
             <th className="px-4 py-2 text-right font-medium">Apps</th>
             <th className="px-4 py-2 text-right font-medium">Omgevingen</th>
+            <th className="px-4 py-2 text-right font-medium">Met update</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100">
@@ -56,7 +58,27 @@ async function AddOnList() {
               </td>
               <td className="px-4 py-2 text-zinc-600">{addOn.description ?? "—"}</td>
               <td className="px-4 py-2 text-right tabular-nums">{addOn.appCount}</td>
-              <td className="px-4 py-2 text-right tabular-nums">{addOn.environmentCount}</td>
+              <td className="px-4 py-2 text-right tabular-nums">
+                {addOn.environmentCount > 0 ? (
+                  <Link href={environmentListHref({ addon: addOn.id })} className="hover:underline">
+                    {addOn.environmentCount}
+                  </Link>
+                ) : (
+                  0
+                )}
+              </td>
+              <td className="px-4 py-2 text-right tabular-nums">
+                {addOn.withUpdateCount > 0 ? (
+                  <Link
+                    href={environmentListHref({ addon: addOn.id, addonUpdate: "ja" })}
+                    className="font-medium text-sky-700 hover:underline"
+                  >
+                    {addOn.withUpdateCount}
+                  </Link>
+                ) : (
+                  <span className="text-zinc-400">0</span>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

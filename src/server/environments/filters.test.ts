@@ -82,6 +82,18 @@ describe("parseEnvironmentFilters", () => {
     ).toEqual({});
   });
 
+  it("keeps the add-on filters, the update choice only with an add-on", () => {
+    const addon = "0b2b6a4f-2f2e-4a3c-9c8f-0a1b2c3d4e5f";
+    expect(parseEnvironmentFilters({ addon: addon.toUpperCase(), addonUpdate: "ja" })).toEqual({
+      addon,
+      addonUpdate: "ja",
+    });
+    expect(parseEnvironmentFilters({ addonUpdate: "ja" })).toEqual({});
+    expect(parseEnvironmentFilters({ addon: "x", addonUpdate: "nee" })).toEqual({});
+    expect(parseEnvironmentFilters({ addon, addonUpdate: "misschien" })).toEqual({ addon });
+    expect(hasDetailsFilters({ addon })).toBe(true);
+  });
+
   it("separates the filters that need fetched details", () => {
     const filters = { type: "Sandbox", app: "Continia", appUpdates: "ja" as const };
     expect(hasDetailsFilters(filters)).toBe(true);

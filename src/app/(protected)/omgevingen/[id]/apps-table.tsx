@@ -24,6 +24,8 @@ export type AppRow = {
   availableVersion: string | null;
   /** Number of apps to install or update first. */
   requirementCount: number;
+  /** Names of the add-ons the app belongs to. */
+  addOns: string[];
 };
 
 const STATUS_TONES = {
@@ -87,7 +89,8 @@ export function AppsTable({
       (!type || app.appType === type) &&
       (!term ||
         app.name.toLowerCase().includes(term) ||
-        app.publisher.toLowerCase().includes(term)),
+        app.publisher.toLowerCase().includes(term) ||
+        app.addOns.some((addOn) => addOn.toLowerCase().includes(term))),
   );
 
   // "All updates" covers every app with an update, also those hidden by the filters.
@@ -120,8 +123,8 @@ export function AppsTable({
         <Input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Zoek op naam of uitgever"
-          aria-label="Zoek op naam of uitgever"
+          placeholder="Zoek op naam, uitgever of add-on"
+          aria-label="Zoek op naam, uitgever of add-on"
           className="max-w-xs"
         />
         <label className="flex items-center gap-2">
@@ -176,7 +179,22 @@ export function AppsTable({
             <tbody className="divide-y divide-zinc-100">
               {visible.map((app) => (
                 <tr key={app.appId}>
-                  <td className="py-2 pr-4 font-medium">{app.name}</td>
+                  <td className="py-2 pr-4">
+                    <span className="font-medium">{app.name}</span>
+                    {/* Own line under the name, so the labels always start on the left. */}
+                    {app.addOns.length > 0 && (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        {app.addOns.map((addOn) => (
+                          <span
+                            key={addOn}
+                            className="rounded bg-violet-50 px-1.5 py-0.5 text-xs whitespace-nowrap text-violet-900"
+                          >
+                            {addOn}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </td>
                   <td className="py-2 pr-4 text-zinc-600">{app.publisher}</td>
                   <td className="py-2 pr-4 font-mono text-xs">{app.version}</td>
                   <td className="py-2 pr-4">{appTypeLabel(app.appType)}</td>

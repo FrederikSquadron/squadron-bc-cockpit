@@ -5,7 +5,15 @@ import { isGuid, toFieldErrors } from "@/server/customers/validation";
 import { db } from "@/server/db/client";
 import { isForeignKeyViolation, uniqueViolation } from "@/server/db/errors";
 import { escapeLike } from "@/server/db/like";
-import { addOnApps, addOns, environmentApps } from "@/server/db/schema";
+import {
+  addOnApps,
+  addOns,
+  customers,
+  environmentApps,
+  environments,
+  tenants,
+} from "@/server/db/schema";
+import { summarizeAddOn, type AddOnOverview } from "./overview";
 import { addOnInputSchema, parseAppIds } from "./validation";
 
 /**
@@ -32,11 +40,14 @@ export type AddOnListItem = {
   appCount: number;
   /** Environments with at least one app of the add-on. */
   environmentCount: number;
+  /** Of those, environments where an app of the add-on has an update. */
+  withUpdateCount: number;
 };
 
 // Explicit aliases: Drizzle leaves column names unqualified in single-table selects.
 const appCount = sql<number>`(select count(*) from add_on_app x where x.add_on_id = add_on.id)`;
 const environmentCount = sql<number>`(select count(distinct ea.environment_id) from environment_app ea inner join add_on_app x on x.app_id = ea.app_id where x.add_on_id = add_on.id)`;
+const withUpdateCount = sql<number>`(select count(distinct ea.environment_id) from environment_app ea inner join add_on_app x on x.app_id = ea.app_id where x.add_on_id = add_on.id and ea.available_version is not null)`;
 
 export async function listAddOns(): Promise<AddOnListItem[]> {
   return db()
@@ -46,9 +57,53 @@ export async function listAddOns(): Promise<AddOnListItem[]> {
       description: addOns.description,
       appCount: appCount.mapWith(Number),
       environmentCount: environmentCount.mapWith(Number),
+      withUpdateCount: withUpdateCount.mapWith(Number),
     })
     .from(addOns)
     .orderBy(byLowerName);
+}
+
+/** Versions of the add-on's apps in every environment that has at least one of them. */
+export async function getAddOnOverview(
+  id: string,
+  apps: { appId: string; name: string }[],
+): Promise<AddOnOverview> {
+  if (!isGuid(id)) return summarizeAddOn([], []);
+  const rows = await db()
+    .select({
+      environmentId: environments.id,
+      environmentName: environments.name,
+      environmentType: environments.type,
+      environmentStatus: environments.status,
+      detailsLastSyncAt: environments.detailsLastSyncAt,
+      customerName: customers.name,
+      tenantName: tenants.name,
+      appId: environmentApps.appId,
+      version: environmentApps.version,
+      availableVersion: environmentApps.availableVersion,
+    })
+    .from(environmentApps)
+    .innerJoin(addOnApps, eq(addOnApps.appId, environmentApps.appId))
+    .innerJoin(environments, eq(environments.id, environmentApps.environmentId))
+    .innerJoin(tenants, eq(tenants.id, environments.tenantId))
+    .innerJoin(customers, eq(customers.id, tenants.customerId))
+    .where(eq(addOnApps.addOnId, id));
+  return summarizeAddOn(apps, rows);
+}
+
+/** Names of the add-ons each app belongs to, for the given app IDs. */
+export async function addOnNamesByApp(appIds: string[]): Promise<Map<string, string[]>> {
+  const ids = [...new Set(appIds.map((id) => id.toLowerCase()))].filter(isGuid);
+  if (ids.length === 0) return new Map();
+  const rows = await db()
+    .select({ appId: addOnApps.appId, name: addOns.name })
+    .from(addOnApps)
+    .innerJoin(addOns, eq(addOns.id, addOnApps.addOnId))
+    .where(inArray(addOnApps.appId, ids))
+    .orderBy(byLowerName);
+  const byApp = new Map<string, string[]>();
+  for (const row of rows) byApp.set(row.appId, [...(byApp.get(row.appId) ?? []), row.name]);
+  return byApp;
 }
 
 export type AddOnAppItem = {

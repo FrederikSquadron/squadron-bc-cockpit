@@ -4,7 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/server/db/client";
 import { escapeLike } from "@/server/db/like";
 import { isGuid } from "@/server/customers/validation";
-import { customers, environmentApps, environments, tenants } from "@/server/db/schema";
+import { addOns, customers, environmentApps, environments, tenants } from "@/server/db/schema";
 import { withoutDetailsFilters, type EnvironmentFilters } from "./filters";
 
 export type EnvironmentListRow = {
@@ -66,6 +66,14 @@ function filterConditions(filters: EnvironmentFilters): SQL | undefined {
     conditions.push(
       sql`exists (select 1 from environment_app a where a.environment_id = environment.id and (a.name ilike ${pattern} or a.publisher ilike ${pattern}))`,
     );
+  }
+  if (filters.addon) {
+    const addOnApp = (extra: SQL) =>
+      sql`exists (select 1 from environment_app a inner join add_on_app x on x.app_id = a.app_id where a.environment_id = environment.id and x.add_on_id = ${filters.addon} ${extra})`;
+    conditions.push(addOnApp(sql``));
+    const withUpdate = addOnApp(sql`and a.available_version is not null`);
+    if (filters.addonUpdate === "ja") conditions.push(withUpdate);
+    if (filters.addonUpdate === "nee") conditions.push(sql`not ${withUpdate}`);
   }
   // Dates are whole days in Belgian time; "tot" includes that day.
   if (filters.updateVan) {
@@ -162,7 +170,7 @@ export async function listFilterOptions() {
       .map((row) => (row as { value: unknown }).value)
       .filter((value): value is string => typeof value === "string" && value !== "");
 
-  const [customerOptions, types, versions, countries, statuses] = await Promise.all([
+  const [customerOptions, types, versions, countries, statuses, addOnOptions] = await Promise.all([
     db()
       .select({ id: customers.id, name: customers.name })
       .from(customers)
@@ -171,8 +179,12 @@ export async function listFilterOptions() {
     distinct(environments.version),
     distinct(environments.countryCode),
     distinct(environments.status),
+    db()
+      .select({ id: addOns.id, name: addOns.name })
+      .from(addOns)
+      .orderBy(sql`lower(${addOns.name})`),
   ]);
-  return { customers: customerOptions, types, versions, countries, statuses };
+  return { customers: customerOptions, types, versions, countries, statuses, addOns: addOnOptions };
 }
 
 export type TenantForSync = {

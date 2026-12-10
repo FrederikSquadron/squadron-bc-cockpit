@@ -28,10 +28,21 @@ export type EnvironmentFilters = {
   app?: string;
   /** Environment version lower than this version, e.g. "28.5". */
   versieLager?: string;
+  /** Add-on ID: at least one app of the add-on is installed. */
+  addon?: string;
+  /** With `addon`: an app of the add-on has an update ("ja") or none has ("nee"). */
+  addonUpdate?: "ja" | "nee";
 };
 
 /** Filters that only match environments whose details (apps, updates) were fetched. */
-export const DETAILS_FILTER_KEYS = ["updateVan", "updateTot", "appUpdates", "app"] as const;
+export const DETAILS_FILTER_KEYS = [
+  "updateVan",
+  "updateTot",
+  "appUpdates",
+  "app",
+  "addon",
+  "addonUpdate",
+] as const;
 
 export function hasDetailsFilters(filters: EnvironmentFilters): boolean {
   return DETAILS_FILTER_KEYS.some((key) => filters[key] !== undefined);
@@ -82,6 +93,13 @@ export function parseEnvironmentFilters(params: SearchParams): EnvironmentFilter
   if (app) filters.app = app;
   const versieLager = first(params.versieLager);
   if (VERSION_PATTERN.test(versieLager)) filters.versieLager = versieLager;
+  const addon = first(params.addon).toLowerCase();
+  if (isGuid(addon)) {
+    filters.addon = addon;
+    // Only meaningful for a chosen add-on.
+    const addonUpdate = first(params.addonUpdate);
+    if (addonUpdate === "ja" || addonUpdate === "nee") filters.addonUpdate = addonUpdate;
+  }
   return filters;
 }
 

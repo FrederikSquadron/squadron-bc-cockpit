@@ -63,6 +63,7 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
           versions: versionOptions(options.versions),
           countries: options.countries.map((c) => ({ value: c, label: c })),
           statuses: options.statuses.map((s) => ({ value: s, label: statusLabel(s) })),
+          addOns: options.addOns.map((addOn) => ({ value: addOn.id, label: addOn.name })),
         }}
       />
 

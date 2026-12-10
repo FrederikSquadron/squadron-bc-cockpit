@@ -4,11 +4,17 @@ import { Suspense } from "react";
 import { Card, Input, LinkButton } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { dependencyEnvironments } from "@/server/add-ons/dependencies";
-import { getAddOn, MIN_SEARCH_LENGTH, searchKnownApps } from "@/server/add-ons/service";
+import {
+  getAddOn,
+  getAddOnOverview,
+  MIN_SEARCH_LENGTH,
+  searchKnownApps,
+} from "@/server/add-ons/service";
 import { requireUser } from "@/server/auth/session";
 import { addAppsAction, removeAppAction } from "../actions";
 import { AddAppsForm, RemoveAppButton } from "../add-on-forms";
 import { DependenciesCard } from "./dependencies-card";
+import { OverviewCard } from "./overview-card";
 
 export default function AddOnPage({ params, searchParams }: PageProps<"/add-ons/[id]">) {
   return (
@@ -29,14 +35,23 @@ async function AddOnDetail({
 }: Pick<PageProps<"/add-ons/[id]">, "params" | "searchParams">) {
   await requireUser();
   const { id } = await params;
-  const { zoek } = await searchParams;
+  const { zoek, volgorde } = await searchParams;
   const search = (Array.isArray(zoek) ? zoek[0] : zoek)?.trim() ?? "";
+  const updateFirst = volgorde === "update";
   const [addOn, results, environments] = await Promise.all([
     getAddOn(id),
     searchKnownApps(id, search),
     dependencyEnvironments(id),
   ]);
   if (!addOn) notFound();
+  const overview = await getAddOnOverview(addOn.id, addOn.apps);
+
+  // The order link keeps the search.
+  const orderParams = new URLSearchParams();
+  if (search) orderParams.set("zoek", search);
+  if (!updateFirst) orderParams.set("volgorde", "update");
+  const orderQuery = orderParams.toString();
+  const orderHref = `/add-ons/${addOn.id}${orderQuery ? `?${orderQuery}` : ""}`;
 
   return (
     <>
@@ -52,6 +67,15 @@ async function AddOnDetail({
           Wijzigen
         </LinkButton>
       </div>
+
+      {addOn.apps.length > 0 && (
+        <OverviewCard
+          addOnId={addOn.id}
+          overview={overview}
+          updateFirst={updateFirst}
+          orderHref={orderHref}
+        />
+      )}
 
       <Card title={`Apps (${addOn.apps.length})`}>
         {addOn.apps.length === 0 ? (

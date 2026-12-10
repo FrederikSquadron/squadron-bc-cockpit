@@ -20,6 +20,8 @@ export type FilterFormProps = {
     appUpdates?: string;
     app?: string;
     versieLager?: string;
+    addon?: string;
+    addonUpdate?: string;
   };
   options: {
     customers: Option[];
@@ -27,6 +29,7 @@ export type FilterFormProps = {
     versions: Option[];
     countries: Option[];
     statuses: Option[];
+    addOns: Option[];
   };
   hasFilters: boolean;
 };
@@ -34,6 +37,11 @@ export type FilterFormProps = {
 const APP_UPDATE_OPTIONS: Option[] = [
   { value: "ja", label: "Ja" },
   { value: "nee", label: "Nee" },
+];
+
+const ADD_ON_UPDATE_OPTIONS: Option[] = [
+  { value: "ja", label: "Met update" },
+  { value: "nee", label: "Zonder update" },
 ];
 
 const selectClass =
@@ -44,11 +52,13 @@ function FilterSelect({
   label,
   value,
   options,
+  disabled,
 }: {
   name: string;
   label: string;
   value?: string;
   options: Option[];
+  disabled?: boolean;
 }) {
   // A dropdown change applies the filter right away (GET with client-side navigation).
   const submit = (event: ChangeEvent<HTMLSelectElement>) =>
@@ -60,7 +70,8 @@ function FilterSelect({
         name={name}
         defaultValue={value ?? ""}
         onChange={submit}
-        className={selectClass}
+        disabled={disabled}
+        className={`${selectClass} disabled:bg-zinc-50 disabled:text-zinc-400`}
       >
         <option value="">Alle</option>
         {options.map((option) => (
@@ -137,6 +148,15 @@ export function FilterForm({ values, options, hasFilters }: FilterFormProps) {
           placeholder="Naam of uitgever"
         />
       </Labeled>
+      <FilterSelect name="addon" label="Add-on" value={values.addon} options={options.addOns} />
+      <FilterSelect
+        name="addonUpdate"
+        label="Add-on-update"
+        value={values.addonUpdate}
+        options={ADD_ON_UPDATE_OPTIONS}
+        // Only meaningful for a chosen add-on; the form re-renders when the URL changes.
+        disabled={!values.addon}
+      />
       <Labeled label="Versie lager dan" htmlFor="filter-versieLager">
         <Input
           id="filter-versieLager"
