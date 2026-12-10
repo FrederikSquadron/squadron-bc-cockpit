@@ -12,7 +12,9 @@ import {
   tenantsNeedingAttention,
   type TenantForSync,
 } from "@/server/environments/list";
+import { MAX_DETAILS_BATCH } from "@/server/environments/details";
 import { MAX_SYNC_BATCH } from "@/server/environments/service";
+import { EnvironmentName } from "@/components/environment-name";
 import { FilterForm } from "./filter-form";
 import { RefreshAll } from "./refresh-all";
 
@@ -56,14 +58,19 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
       />
 
       <RefreshAll
-        targets={syncTenants.map((tenant) => ({
-          tenantId: tenant.tenantId,
+        tenants={syncTenants.map((tenant) => ({
+          id: tenant.tenantId,
           label:
             tenant.tenantName === tenant.customerName
               ? tenant.customerName
               : `${tenant.customerName} / ${tenant.tenantName}`,
         }))}
-        batchSize={MAX_SYNC_BATCH}
+        environments={rows.map((row) => ({
+          id: row.id,
+          label: `${row.customerName} / ${row.name}`,
+        }))}
+        tenantBatchSize={MAX_SYNC_BATCH}
+        detailsBatchSize={MAX_DETAILS_BATCH}
         scopeLabel={filteredCustomer ? `klant ${filteredCustomer.name}` : "alle klanten"}
       />
 
@@ -101,6 +108,7 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                 <th className="px-4 py-2 font-medium">Versie</th>
                 <th className="px-4 py-2 font-medium">Land</th>
                 <th className="px-4 py-2 font-medium">Status</th>
+                <th className="px-4 py-2 text-right font-medium">Updates</th>
                 <th className="px-4 py-2 font-medium">Laatst opgehaald</th>
               </tr>
             </thead>
@@ -115,14 +123,8 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                       </Link>
                     </td>
                     <td className="px-4 py-2 text-zinc-600">{row.tenantName}</td>
-                    <td className="px-4 py-2 font-medium">
-                      {url ? (
-                        <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
-                          {row.name}
-                        </a>
-                      ) : (
-                        row.name
-                      )}
+                    <td className="px-4 py-2">
+                      <EnvironmentName id={row.id} name={row.name} bcUrl={url} />
                     </td>
                     <td className="px-4 py-2">{typeLabel(row.type)}</td>
                     <td className="px-4 py-2 font-mono text-xs">{row.version ?? "—"}</td>
@@ -131,6 +133,22 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                       <span className={`rounded px-1.5 py-0.5 text-xs ${statusClass(row.status)}`}>
                         {statusLabel(row.status)}
                       </span>
+                    </td>
+                    <td className="px-4 py-2 text-right tabular-nums">
+                      {row.updateCount === null ? (
+                        <span className="text-zinc-400" title="Details nog niet opgehaald">
+                          —
+                        </span>
+                      ) : row.updateCount > 0 ? (
+                        <Link
+                          href={`/omgevingen/${row.id}?updates=1`}
+                          className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 hover:underline"
+                        >
+                          {row.updateCount}
+                        </Link>
+                      ) : (
+                        <span className="text-zinc-500">0</span>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-zinc-500">{formatDateTime(row.lastFetchedAt)}</td>
                   </tr>

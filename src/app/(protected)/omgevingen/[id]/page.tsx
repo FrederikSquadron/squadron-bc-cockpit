@@ -1,0 +1,176 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Card } from "@/components/ui";
+import {
+  ringLabel,
+  safeExternalUrl,
+  statusClass,
+  statusLabel,
+  typeLabel,
+} from "@/lib/environment-labels";
+import { formatDateTime } from "@/lib/format";
+import { environmentListHref } from "@/lib/links";
+import { requireUser } from "@/server/auth/session";
+import { isDetailsSyncable } from "@/server/environments/details";
+import { describeSyncError } from "@/server/environments/errors";
+import { getEnvironmentDetail } from "@/server/environments/list";
+import { AppsTable } from "./apps-table";
+import { RefreshDetailsButton } from "./refresh-details-button";
+
+export default function EnvironmentPage({ params, searchParams }: PageProps<"/omgevingen/[id]">) {
+  return (
+    <div className="space-y-6">
+      <Link href="/omgevingen" className="text-sm text-zinc-600 hover:underline">
+        ← Alle omgevingen
+      </Link>
+      <Suspense fallback={<p className="text-sm text-zinc-500">Omgeving laden…</p>}>
+        <EnvironmentDetail params={params} searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function EnvironmentDetail({
+  params,
+  searchParams,
+}: Pick<PageProps<"/omgevingen/[id]">, "params" | "searchParams">) {
+  await requireUser();
+  const { id } = await params;
+  const { updates } = await searchParams;
+  const detail = await getEnvironmentDetail(id);
+  if (!detail) notFound();
+
+  const env = detail.environment;
+  const bcUrl = safeExternalUrl(env.webClientLoginUrl);
+  const updateCount = detail.apps.filter((app) => app.availableVersion !== null).length;
+  const error =
+    env.detailsLastSyncStatus === "error" && env.detailsLastSyncErrorCode
+      ? { code: env.detailsLastSyncErrorCode, ...describeSyncError(env.detailsLastSyncErrorCode) }
+      : null;
+
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-sm text-zinc-600">
+            <Link href={`/klanten/${detail.customerId}`} className="hover:underline">
+              {detail.customerName}
+            </Link>{" "}
+            / {detail.tenantName}
+          </p>
+          <h1 className="text-2xl font-semibold">{env.name}</h1>
+        </div>
+        <div className="flex flex-wrap gap-3 text-sm">
+          {bcUrl && (
+            <a href={bcUrl} target="_blank" rel="noreferrer" className="hover:underline">
+              Openen in BC ↗
+            </a>
+          )}
+          <Link
+            href={environmentListHref({ klant: detail.customerId })}
+            className="hover:underline"
+          >
+            Omgevingen van deze klant
+          </Link>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+        <Fact label="Type">{typeLabel(env.type)}</Fact>
+        <Fact label="Versie">
+          <span className="font-mono">{env.version ?? "—"}</span>
+        </Fact>
+        <Fact label="Status">
+          <span className={`rounded px-1.5 py-0.5 text-xs ${statusClass(env.status)}`}>
+            {statusLabel(env.status)}
+          </span>
+        </Fact>
+        <Fact label="Land">{env.countryCode ?? "—"}</Fact>
+        <Fact label="Datacenter">{env.locationName ?? "—"}</Fact>
+        <Fact label="Releasering">{ringLabel(env.ringName)}</Fact>
+      </dl>
+      <p className="-mt-3 text-xs text-zinc-500">
+        Omgeving laatst opgehaald {formatDateTime(env.lastFetchedAt)}
+      </p>
+
+      <Card
+        title={
+          env.detailsLastSyncAt ? `Apps (${detail.apps.length}, ${updateCount} met update)` : "Apps"
+        }
+        actions={
+          isDetailsSyncable(env.status) ? (
+            <RefreshDetailsButton environmentId={env.id} />
+          ) : undefined
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-zinc-500">
+            {env.detailsLastSyncAt
+              ? `Laatst opgehaald ${formatDateTime(env.detailsLastSyncAt)}${
+                  env.detailsLastSyncStatus === "error" ? " (mislukt)" : ""
+                }`
+              : "Nog nooit opgehaald."}
+            {!isDetailsSyncable(env.status) &&
+              " Apps worden alleen opgehaald voor actieve omgevingen."}
+          </p>
+
+          {error && (
+            <div role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-sm text-red-800">
+              <p>{error.summary}</p>
+              {error.kind === "consent" && (
+                <p>
+                  Geef toestemming via de{" "}
+                  <Link href={`/klanten/${detail.customerId}`} className="font-medium underline">
+                    klantpagina
+                  </Link>
+                  .
+                </p>
+              )}
+              <p className="font-mono text-xs break-words text-red-700">
+                {error.code}: {env.detailsLastSyncErrorMessage}
+              </p>
+              {detail.apps.length > 0 && (
+                <p className="text-xs">
+                  Hieronder staan de gegevens van de laatste geslaagde ophaling.
+                </p>
+              )}
+            </div>
+          )}
+
+          {detail.apps.length > 0 ? (
+            <AppsTable
+              initialOnlyUpdates={updates === "1"}
+              apps={detail.apps.map((app) => ({
+                appId: app.appId,
+                name: app.name,
+                publisher: app.publisher,
+                version: app.version,
+                appType: app.appType,
+                state: app.state,
+                lastUpdateAttemptResult: app.lastUpdateAttemptResult,
+                availableVersion: app.availableVersion,
+                requirementCount: Array.isArray(app.updateRequirements)
+                  ? app.updateRequirements.length
+                  : 0,
+              }))}
+            />
+          ) : (
+            env.detailsLastSyncStatus === "ok" && (
+              <p className="text-sm text-zinc-600">Geen apps gevonden.</p>
+            )
+          )}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <dt className="text-xs text-zinc-500">{label}</dt>
+      <dd className="text-zinc-900">{children}</dd>
+    </div>
+  );
+}

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const acquireDelegatedToken = vi.fn(async () => "test-token");
 vi.mock("@/server/auth/tokens", () => ({ acquireDelegatedToken }));
 
-const { BcAdminError, bcAdminGet, parseErrorBody } = await import("./client");
+const { BcAdminError, MAX_RETRIES, bcAdminGet, environmentPath, parseErrorBody, retryDelayMs } =
+  await import("./client");
 
 const TENANT = "4803ec07-bbd7-4cc0-905a-b44e9b7daae2";
 
@@ -65,5 +66,57 @@ describe("bcAdminGet", () => {
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
     const error = await bcAdminGet("/x", TENANT).catch((e: unknown) => e);
     expect(error).toMatchObject({ status: 0, apiCode: undefined });
+  });
+});
+
+describe("retryDelayMs", () => {
+  it("follows Retry-After in seconds", () => {
+    expect(retryDelayMs(1, "3")).toBe(3000);
+    expect(retryDelayMs(1, "0")).toBe(0);
+  });
+
+  it("increases without Retry-After and caps long waits", () => {
+    expect(retryDelayMs(1, null)).toBe(1000);
+    expect(retryDelayMs(2, "")).toBe(2000);
+    expect(retryDelayMs(1, "600")).toBe(10_000);
+  });
+});
+
+describe("bcAdminGet retries", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const throttled = () => new Response("", { status: 429, headers: { "Retry-After": "0" } });
+
+  it("retries after 429 and returns the later success", async () => {
+    fetchMock.mockResolvedValueOnce(throttled()).mockResolvedValueOnce(Response.json({ ok: 1 }));
+    await expect(bcAdminGet("/x", TENANT)).resolves.toEqual({ ok: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after the maximum number of retries", async () => {
+    fetchMock.mockImplementation(async () => throttled());
+    const error = await bcAdminGet("/x", TENANT).catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 429 });
+    expect(fetchMock).toHaveBeenCalledTimes(1 + MAX_RETRIES);
+  });
+
+  it("does not retry other errors", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 403 }));
+    await bcAdminGet("/x", TENANT).catch(() => {});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("environmentPath", () => {
+  it("encodes the environment name", () => {
+    expect(environmentPath("Sandbox UAT", "/apps")).toBe(
+      "/applications/BusinessCentral/environments/Sandbox%20UAT/apps",
+    );
   });
 });

@@ -15,8 +15,13 @@ vi.mock("@/server/auth/tokens", () => {
 
 const { TokenError } = await import("@/server/auth/tokens");
 const { BcAdminError } = await import("@/server/bc-admin/client");
-const { describeSyncError, isUserSessionFailure, syncResultMessage, toSyncFailure } =
-  await import("./errors");
+const {
+  describeSyncError,
+  detailsResultMessage,
+  isUserSessionFailure,
+  syncResultMessage,
+  toSyncFailure,
+} = await import("./errors");
 
 describe("toSyncFailure", () => {
   it("uses the Entra code of a token error", () => {
@@ -89,5 +94,23 @@ describe("syncResultMessage", () => {
     });
     expect(message).toContain("toestemming");
     expect(message).toContain("(AADSTS65001)");
+  });
+});
+
+describe("detailsResultMessage", () => {
+  it("summarizes apps and updates", () => {
+    expect(detailsResultMessage({ status: "ok", appCount: 64, updateCount: 3 })).toBe(
+      "64 apps, 3 met update.",
+    );
+    expect(detailsResultMessage({ status: "ok", appCount: 1, updateCount: 0 })).toBe(
+      "1 app, 0 met update.",
+    );
+  });
+
+  it("explains skipped and failed environments", () => {
+    expect(detailsResultMessage({ status: "skipped" })).toContain("niet actief");
+    expect(
+      detailsResultMessage({ status: "error", failure: { code: "HTTP_403", message: "x" } }),
+    ).toContain("(HTTP_403)");
   });
 });

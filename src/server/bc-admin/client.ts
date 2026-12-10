@@ -50,10 +50,28 @@ export function parseErrorBody(text: string): { code?: string; message?: string 
   };
 }
 
+/** Retries after HTTP 429 (too many requests) or 503 (temporarily unavailable). */
+const RETRYABLE_STATUSES = new Set([429, 503]);
+export const MAX_RETRIES = 2;
+const MAX_RETRY_DELAY_MS = 10_000;
+
+/**
+ * How long to wait before retry `attempt` (1-based): the `Retry-After` header in seconds
+ * when present, else an increasing pause (1 s, 2 s, ...). Capped, so a request stays short.
+ */
+export function retryDelayMs(attempt: number, retryAfter: string | null): number {
+  const seconds = retryAfter !== null && retryAfter.trim() !== "" ? Number(retryAfter) : NaN;
+  const delay = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : attempt * 1000;
+  return Math.min(delay, MAX_RETRY_DELAY_MS);
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
  * GETs an Admin Center API path (relative to `/admin/{version}`) in a customer tenant,
  * on behalf of the signed-in user (delegated, via GDAP). Pass `getToken` to share one
- * token session between parallel calls (see `withDelegatedTokens`).
+ * token session between parallel calls (see `withDelegatedTokens`). Throttling (429/503)
+ * is retried up to MAX_RETRIES times, as Microsoft recommends for Business Central APIs.
  */
 export async function bcAdminGet<T>(
   path: string,
@@ -63,19 +81,27 @@ export async function bcAdminGet<T>(
   const token = await getToken([BC_ADMIN_SCOPE], entraTenantId);
   const url = `${BC_ADMIN_BASE_URL}/admin/${BC_ADMIN_API_VERSION}${path}`;
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new BcAdminError(0, undefined, `Admin Center API not reachable: ${message}`);
-  }
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new BcAdminError(0, undefined, `Admin Center API not reachable: ${message}`);
+    }
 
-  if (!response.ok) {
+    if (response.ok) return (await response.json()) as T;
+
+    if (RETRYABLE_STATUSES.has(response.status) && attempt < MAX_RETRIES) {
+      await response.body?.cancel().catch(() => {});
+      await sleep(retryDelayMs(attempt + 1, response.headers.get("Retry-After")));
+      continue;
+    }
+
     const { code, message } = parseErrorBody(await response.text().catch(() => ""));
     throw new BcAdminError(
       response.status,
@@ -83,5 +109,9 @@ export async function bcAdminGet<T>(
       message ?? `Admin Center API request failed with HTTP ${response.status}`,
     );
   }
-  return (await response.json()) as T;
+}
+
+/** Path of an environment, with the name URL-encoded. */
+export function environmentPath(environmentName: string, suffix = ""): string {
+  return `/applications/BusinessCentral/environments/${encodeURIComponent(environmentName)}${suffix}`;
 }

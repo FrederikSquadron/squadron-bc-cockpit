@@ -25,6 +25,19 @@ export function typeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
+/**
+ * The ring is the release channel an environment gets its versions from:
+ * "Production" for general releases, "Preview" for early preview versions.
+ */
+const RING_LABELS: Record<string, string> = {
+  Production: "Productie (algemene releases)",
+  Preview: "Preview (vroege versies)",
+};
+
+export function ringLabel(ring: string | null): string {
+  return ring ? (RING_LABELS[ring] ?? ring) : "—";
+}
+
 export function statusClass(status: string | null): string {
   if (status === "Active") return "bg-green-50 text-green-800";
   if (status?.endsWith("Failed")) return "bg-red-50 text-red-800";
@@ -34,4 +47,25 @@ export function statusClass(status: string | null): string {
 /** Only link to http(s) URLs from API data. */
 export function safeExternalUrl(url: string | null): string | null {
   return url?.startsWith("https://") ? url : null;
+}
+
+const APP_TYPE_LABELS: Record<string, string> = { global: "Global", tenant: "PTE", dev: "Dev" };
+
+const APP_STATE_LABELS: Record<string, string> = {
+  Installed: "Geïnstalleerd",
+  UpdatePending: "Update gepland",
+  Updating: "Wordt bijgewerkt",
+};
+
+export function appTypeLabel(type: string | null): string {
+  return type ? (APP_TYPE_LABELS[type] ?? type) : "—";
+}
+
+export function appStateLabel(state: string | null): string {
+  return state ? (APP_STATE_LABELS[state] ?? state) : "—";
+}
+
+/** Apps published by Microsoft (Base Application, System Application, ...). */
+export function isMicrosoftApp(publisher: string): boolean {
+  return publisher.trim().toLowerCase() === "microsoft";
 }

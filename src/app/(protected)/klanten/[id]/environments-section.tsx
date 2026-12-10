@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Card } from "@/components/ui";
-import { statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
+import { safeExternalUrl, statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
 import { formatDateTime } from "@/lib/format";
 import { environmentListHref } from "@/lib/links";
 import type { Environment, Tenant } from "@/server/db/schema";
 import { describeSyncError } from "@/server/environments/errors";
 import { syncCustomerAction, syncTenantAction } from "../actions";
 import { SyncButton } from "../sync-button";
+import { EnvironmentName } from "@/components/environment-name";
 
 export function EnvironmentsSection({
   customerId,
@@ -154,18 +155,11 @@ function TenantEnvironments({
               {environments.map((env) => (
                 <tr key={env.id}>
                   <td className="py-2 pr-4 font-medium">
-                    {env.webClientLoginUrl?.startsWith("https://") ? (
-                      <a
-                        href={env.webClientLoginUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="hover:underline"
-                      >
-                        {env.name}
-                      </a>
-                    ) : (
-                      env.name
-                    )}
+                    <EnvironmentName
+                      id={env.id}
+                      name={env.name}
+                      bcUrl={safeExternalUrl(env.webClientLoginUrl)}
+                    />
                   </td>
                   <td className="py-2 pr-4">{typeLabel(env.type)}</td>
                   <td className="py-2 pr-4 font-mono text-xs">{env.version ?? "—"}</td>

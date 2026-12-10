@@ -80,13 +80,54 @@ export const environments = pgTable(
     raw: jsonb("raw").notNull(),
     /** When this environment was last returned by the API. */
     lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Last attempt to fetch the details (apps, available updates) of this environment. */
+    detailsLastSyncAt: timestamp("details_last_sync_at", { withTimezone: true }),
+    detailsLastSyncStatus: text("details_last_sync_status", { enum: ["ok", "error"] }),
+    detailsLastSyncErrorCode: text("details_last_sync_error_code"),
+    detailsLastSyncErrorMessage: text("details_last_sync_error_message"),
   },
   (table) => [uniqueIndex("environment_tenant_id_name_uq").on(table.tenantId, table.name)],
+);
+
+/**
+ * An app installed on an environment, as last returned by the Admin Center API
+ * ("Get Installed Apps"), merged with its available update ("Get available global app
+ * updates"). The full API objects are kept in `raw` and `updateRaw`.
+ */
+export const environmentApps = pgTable(
+  "environment_app",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** CASCADE: app data is a copy of the API data and goes with its environment. */
+    environmentId: uuid("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").notNull(),
+    name: text("name").notNull(),
+    publisher: text("publisher").notNull(),
+    version: text("version").notNull(),
+    /** "global", "tenant" (PTE) or "dev". */
+    appType: text("app_type"),
+    /** "Installed", "UpdatePending" or "Updating". */
+    state: text("state"),
+    lastUpdateAttemptResult: text("last_update_attempt_result"),
+    /** Newest available version of a global app; null when there is no update. */
+    availableVersion: text("available_version"),
+    /** Apps to install or update first, as returned with the available update. */
+    updateRequirements: jsonb("update_requirements"),
+    raw: jsonb("raw").notNull(),
+    updateRaw: jsonb("update_raw"),
+    lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("environment_app_environment_id_app_id_uq").on(table.environmentId, table.appId),
+  ],
 );
 
 export type Customer = typeof customers.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;
 export type Environment = typeof environments.$inferSelect;
+export type EnvironmentApp = typeof environmentApps.$inferSelect;
 
 /**
  * Server-side user sessions. The browser only holds a random session ID;

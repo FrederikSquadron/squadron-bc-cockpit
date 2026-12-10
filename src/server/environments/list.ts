@@ -2,7 +2,8 @@ import "server-only";
 import { and, eq, ilike, isNotNull, like, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/server/db/client";
-import { customers, environments, tenants } from "@/server/db/schema";
+import { isGuid } from "@/server/customers/validation";
+import { customers, environmentApps, environments, tenants } from "@/server/db/schema";
 import type { EnvironmentFilters } from "./filters";
 
 export type EnvironmentListRow = {
@@ -14,6 +15,8 @@ export type EnvironmentListRow = {
   status: string | null;
   webClientLoginUrl: string | null;
   lastFetchedAt: Date;
+  /** Apps with an available update; null when the details were never fetched. */
+  updateCount: number | null;
   tenantId: string;
   tenantName: string;
   customerId: string;
@@ -52,6 +55,13 @@ function filterConditions(filters: EnvironmentFilters): SQL | undefined {
   return conditions.length > 0 ? and(...conditions) : undefined;
 }
 
+// Explicit names: Drizzle leaves column names unqualified in some selects (see customers).
+const updateCountSql = sql<
+  number | null
+>`case when environment.details_last_sync_at is null then null else (select count(*) from environment_app a where a.environment_id = environment.id and a.available_version is not null) end`.mapWith(
+  (value: unknown) => (value === null ? null : Number(value)),
+);
+
 /** All environments matching the filters, with their tenant and customer. */
 export async function listEnvironmentRows(
   filters: EnvironmentFilters,
@@ -66,6 +76,7 @@ export async function listEnvironmentRows(
       status: environments.status,
       webClientLoginUrl: environments.webClientLoginUrl,
       lastFetchedAt: environments.lastFetchedAt,
+      updateCount: updateCountSql,
       tenantId: tenants.id,
       tenantName: tenants.name,
       customerId: customers.id,
@@ -142,4 +153,30 @@ export function tenantsNeedingAttention(list: TenantForSync[]) {
     neverSynced: list.filter((tenant) => tenant.lastSyncAt === null),
     failed: list.filter((tenant) => tenant.lastSyncStatus === "error"),
   };
+}
+
+/** One environment with its tenant, customer and apps (sorted by name), or null. */
+export async function getEnvironmentDetail(id: string) {
+  if (!isGuid(id)) return null;
+  const [row] = await db()
+    .select({
+      environment: environments,
+      tenantId: tenants.id,
+      tenantName: tenants.name,
+      entraTenantId: tenants.entraTenantId,
+      customerId: customers.id,
+      customerName: customers.name,
+    })
+    .from(environments)
+    .innerJoin(tenants, eq(tenants.id, environments.tenantId))
+    .innerJoin(customers, eq(customers.id, tenants.customerId))
+    .where(eq(environments.id, id))
+    .limit(1);
+  if (!row) return null;
+  const apps = await db()
+    .select()
+    .from(environmentApps)
+    .where(eq(environmentApps.environmentId, id))
+    .orderBy(sql`lower(${environmentApps.name})`);
+  return { ...row, apps };
 }
