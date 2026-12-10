@@ -28,7 +28,8 @@ Migraties draaien (voorlopig) niet automatisch bij een deploy: voer `pnpm db:mig
 
 ```
 src/app/          interface (Nederlands); route handlers onder api/auth
-src/server/       servercode: config (env), auth (MSAL, sessies), db (Drizzle)
+src/server/       servercode: config (env), auth (MSAL, sessies, tokens), db (Drizzle),
+                  customers (klanten/tenants), graph (Microsoft Graph, GDAP)
 src/proxy.ts      stuurt bezoekers zonder sessiecookie naar /login
 drizzle/          SQL-migraties
 ```
@@ -38,5 +39,6 @@ Logica voor Microsoft-API's en de database staat in `src/server/` en blijft los 
 ## App registration (Entra ID)
 
 - Platform **Web**, redirect-URI's `http://localhost:3000/api/auth/callback` en `https://<productie-url>/api/auth/callback`
-- Multi-tenant, client secret, Microsoft Graph `User.Read` (gedelegeerd)
+- Multi-tenant, client secret
+- Gedelegeerde Microsoft Graph-machtigingen: `User.Read` en `DelegatedAdminRelationship.Read.All` (admin consent in de Squadron-tenant; nodig voor "Importeren uit GDAP")
 - Aanmelden kan alleen met een account van de Squadron-tenant (`AUTH_ENTRA_TENANT_ID`); gasten en andere tenants worden geweigerd

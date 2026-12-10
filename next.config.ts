@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
+  // The start page is the customer list for now (later: the environment list).
+  async redirects() {
+    return [{ source: "/", destination: "/klanten", permanent: false }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

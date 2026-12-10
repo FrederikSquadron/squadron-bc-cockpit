@@ -1,12 +1,24 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/server/auth/session";
+import { NavLink } from "./nav-link";
 
 export default function ProtectedLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <header className="border-b border-zinc-200 bg-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
-          <span className="font-semibold">Squadron BC-cockpit</span>
+          <div className="flex items-center gap-6">
+            <Link href="/klanten" className="font-semibold">
+              Squadron BC-cockpit
+            </Link>
+            <nav className="flex gap-1" aria-label="Hoofdnavigatie">
+              {/* The active state reads the URL, so it streams in; the fallback is unhighlighted. */}
+              <Suspense fallback={<NavLinks />}>
+                <NavLinks withActiveState />
+              </Suspense>
+            </nav>
+          </div>
           <Suspense fallback={<span className="text-sm text-zinc-400">…</span>}>
             <UserMenu />
           </Suspense>
@@ -14,6 +26,26 @@ export default function ProtectedLayout({ children }: LayoutProps<"/">) {
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">{children}</main>
     </>
+  );
+}
+
+const NAV_ITEMS = [{ href: "/klanten", label: "Klanten" }];
+
+function NavLinks({ withActiveState = false }: { withActiveState?: boolean }) {
+  return NAV_ITEMS.map((item) =>
+    withActiveState ? (
+      <NavLink key={item.href} href={item.href}>
+        {item.label}
+      </NavLink>
+    ) : (
+      <Link
+        key={item.href}
+        href={item.href}
+        className="rounded-md px-3 py-1.5 text-sm text-zinc-600 hover:text-zinc-900"
+      >
+        {item.label}
+      </Link>
+    ),
   );
 }
 

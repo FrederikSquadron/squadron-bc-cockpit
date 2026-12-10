@@ -1,4 +1,51 @@
-import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+/** Audit columns shared by business tables; "by" holds the user's e-mail. */
+const auditColumns = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  createdBy: text("created_by").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text("updated_by").notNull(),
+};
+
+/** A Squadron customer. */
+export const customers = pgTable(
+  "customer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    /** Optional Jira project key, for a later Jira integration. */
+    jiraKey: text("jira_key"),
+    ...auditColumns,
+  },
+  (table) => [
+    uniqueIndex("customer_name_lower_uq").on(sql`lower(${table.name})`),
+    uniqueIndex("customer_jira_key_uq").on(table.jiraKey),
+  ],
+);
+
+/** A Microsoft Entra tenant of a customer. A tenant belongs to exactly one customer. */
+export const tenants = pgTable(
+  "tenant",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** RESTRICT: a customer can only be deleted once it has no tenants. */
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "restrict" }),
+    entraTenantId: uuid("entra_tenant_id").notNull(),
+    name: text("name").notNull(),
+    ...auditColumns,
+  },
+  (table) => [
+    uniqueIndex("tenant_entra_tenant_id_uq").on(table.entraTenantId),
+    index("tenant_customer_id_idx").on(table.customerId),
+  ],
+);
+
+export type Customer = typeof customers.$inferSelect;
+export type Tenant = typeof tenants.$inferSelect;
 
 /**
  * Server-side user sessions. The browser only holds a random session ID;

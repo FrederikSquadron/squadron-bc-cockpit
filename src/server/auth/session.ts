@@ -6,7 +6,7 @@ import { env, isSecureDeployment } from "@/server/config/env";
 import { db } from "@/server/db/client";
 import { authSessions } from "@/server/db/schema";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "./cookies";
-import { encrypt, randomToken, sha256 } from "./crypto";
+import { decrypt, encrypt, randomToken, sha256 } from "./crypto";
 
 /** The signed-in user as exposed to the rest of the app. Keep this narrow. */
 export type CurrentUser = {
@@ -87,6 +87,46 @@ export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return user;
+}
+
+/** Token-related state of the current session, for silent token acquisition. */
+export type SessionTokenState = {
+  idHash: string;
+  homeAccountId: string;
+  /** Decrypted, serialized MSAL token cache. */
+  serializedTokenCache: string;
+};
+
+export async function getSessionTokenState(): Promise<SessionTokenState | null> {
+  const sessionId = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!sessionId) return null;
+
+  const [row] = await db()
+    .select({
+      idHash: authSessions.idHash,
+      homeAccountId: authSessions.homeAccountId,
+      tokenCache: authSessions.tokenCache,
+    })
+    .from(authSessions)
+    .where(and(eq(authSessions.idHash, sha256(sessionId)), gt(authSessions.expiresAt, dbNow)))
+    .limit(1);
+  if (!row) return null;
+
+  return {
+    idHash: row.idHash,
+    homeAccountId: row.homeAccountId,
+    serializedTokenCache: decrypt(row.tokenCache, env().SESSION_ENCRYPTION_KEY, "token-cache"),
+  };
+}
+
+/** Persists an updated MSAL token cache (e.g. after a refresh) for the session. */
+export async function saveSessionTokenCache(idHash: string, serializedTokenCache: string) {
+  await db()
+    .update(authSessions)
+    .set({
+      tokenCache: encrypt(serializedTokenCache, env().SESSION_ENCRYPTION_KEY, "token-cache"),
+    })
+    .where(eq(authSessions.idHash, idHash));
 }
 
 /**
