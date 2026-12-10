@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { compareVersions, VERSION_PATTERN } from "@/lib/versions";
 import type { TokenAcquirer } from "@/server/auth/tokens";
-import { BcAdminError, bcAdminGet, environmentPath } from "./client";
+import { BcAdminError, bcAdminGet, bcAdminSend, environmentPath } from "./client";
 
 /**
  * "Get environment update information" (Admin Center API v2.29, manage updates).
@@ -164,4 +164,38 @@ export async function getEnvironmentUpdates(
     window: parseUpdateSettings(settings),
     raw: { updates, settings },
   };
+}
+
+/**
+ * Body of "Select target version for next environment update". A released version gets a
+ * date (UTC) and the update-window choice; a planned version can only be selected.
+ */
+export function scheduleUpdateBody(
+  schedule: { selectedDateTime: Date; ignoreUpdateWindow: boolean } | null,
+) {
+  if (!schedule) return { selected: true };
+  return {
+    selected: true,
+    scheduleDetails: {
+      selectedDateTime: schedule.selectedDateTime.toISOString(),
+      ignoreUpdateWindow: schedule.ignoreUpdateWindow,
+    },
+  };
+}
+
+/** Selects the target version (and date) of the environment's next BC update. */
+export async function scheduleEnvironmentUpdate(
+  entraTenantId: string,
+  environmentName: string,
+  targetVersion: string,
+  schedule: { selectedDateTime: Date; ignoreUpdateWindow: boolean } | null,
+  getToken?: TokenAcquirer,
+): Promise<void> {
+  await bcAdminSend<unknown>(
+    "PATCH",
+    environmentPath(environmentName, `/updates/${encodeURIComponent(targetVersion)}`),
+    entraTenantId,
+    scheduleUpdateBody(schedule),
+    getToken,
+  );
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Card } from "@/components/ui";
 import { rolloutStatusLabel, targetTypeLabel, updateStatusLabel } from "@/lib/environment-labels";
 import { formatDate, formatDateTime, formatMonth } from "@/lib/format";
@@ -14,7 +15,14 @@ function isoDate(value: string | null): Date | null {
 }
 
 /** Next BC update, update window and all target versions of an environment. */
-export function UpdateCard({ environment: env }: { environment: Environment }) {
+export function UpdateCard({
+  environment: env,
+  action,
+}: {
+  environment: Environment;
+  /** e.g. the "Update plannen" button. */
+  action?: ReactNode;
+}) {
   // Update targets are stored on every successful fetch (possibly as an empty list).
   if (env.updateTargets === null) {
     return (
@@ -31,7 +39,7 @@ export function UpdateCard({ environment: env }: { environment: Environment }) {
       : null;
 
   return (
-    <Card title="BC-update">
+    <Card title="BC-update" actions={action}>
       <div className="space-y-6">
         <dl className="grid grid-cols-2 gap-x-8 gap-y-4 text-sm sm:grid-cols-4">
           <Fact label="Volgende update">

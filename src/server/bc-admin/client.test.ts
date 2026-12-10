@@ -3,8 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const acquireDelegatedToken = vi.fn(async () => "test-token");
 vi.mock("@/server/auth/tokens", () => ({ acquireDelegatedToken }));
 
-const { BcAdminError, MAX_RETRIES, bcAdminGet, environmentPath, parseErrorBody, retryDelayMs } =
-  await import("./client");
+const {
+  BcAdminError,
+  MAX_RETRIES,
+  bcAdminGet,
+  bcAdminSend,
+  environmentPath,
+  parseErrorBody,
+  retryDelayMs,
+} = await import("./client");
 
 const TENANT = "4803ec07-bbd7-4cc0-905a-b44e9b7daae2";
 
@@ -123,6 +130,40 @@ describe("bcAdminGet retries", () => {
   it("does not retry other errors", async () => {
     fetchMock.mockResolvedValueOnce(new Response("", { status: 403 }));
     await bcAdminGet("/x", TENANT).catch(() => {});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("bcAdminSend", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends the method and a JSON body", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ id: "op", status: "scheduled" }));
+    await expect(
+      bcAdminSend("POST", "/apps/x/update", TENANT, { targetVersion: "1.0.0.0" }),
+    ).resolves.toEqual({ id: "op", status: "scheduled" });
+    const init = fetchMock.mock.calls[0][1];
+    expect(init.method).toBe("POST");
+    expect(init.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body)).toEqual({ targetVersion: "1.0.0.0" });
+  });
+
+  it("retries a write only when throttled (429), never after 503", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("", { status: 429, headers: { "Retry-After": "0" } }))
+      .mockResolvedValueOnce(Response.json({}));
+    await bcAdminSend("PATCH", "/x", TENANT, {});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(new Response("", { status: 503 }));
+    await expect(bcAdminSend("POST", "/x", TENANT, {})).rejects.toMatchObject({ status: 503 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

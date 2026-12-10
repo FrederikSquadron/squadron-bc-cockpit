@@ -20,7 +20,7 @@ export function EnvironmentName({
           href={bcUrl}
           target="_blank"
           rel="noreferrer"
-          className="text-xs text-zinc-500 hover:text-zinc-900 hover:underline"
+          className="text-xs whitespace-nowrap text-zinc-500 hover:text-zinc-900 hover:underline"
           title={`${name} openen in Business Central`}
         >
           BC ↗

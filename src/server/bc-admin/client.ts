@@ -78,14 +78,50 @@ export async function bcAdminGet<T>(
   entraTenantId: string,
   getToken: TokenAcquirer = acquireDelegatedToken,
 ): Promise<T> {
+  return (await request("GET", path, entraTenantId, undefined, getToken)) as T;
+}
+
+/**
+ * POST or PATCH to the Admin Center API. Only 429 is retried: then BC certainly didn't
+ * process the request. After a 503 or a timeout we can't know, so a write isn't repeated.
+ */
+export async function bcAdminSend<T>(
+  method: "POST" | "PATCH",
+  path: string,
+  entraTenantId: string,
+  body: unknown,
+  getToken: TokenAcquirer = acquireDelegatedToken,
+): Promise<T> {
+  return (await request(method, path, entraTenantId, body, getToken)) as T;
+}
+
+/** Statuses retried per method: reads are safe to repeat, writes only when throttled. */
+function isRetryable(method: string, status: number): boolean {
+  return method === "GET" ? RETRYABLE_STATUSES.has(status) : status === 429;
+}
+
+async function request(
+  method: "GET" | "POST" | "PATCH",
+  path: string,
+  entraTenantId: string,
+  body: unknown,
+  getToken: TokenAcquirer,
+): Promise<unknown> {
   const token = await getToken([BC_ADMIN_SCOPE], entraTenantId);
   const url = `${BC_ADMIN_BASE_URL}/admin/${BC_ADMIN_API_VERSION}${path}`;
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/json",
+  };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
 
   for (let attempt = 0; ; attempt++) {
     let response: Response;
     try {
       response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
         cache: "no-store",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -94,9 +130,9 @@ export async function bcAdminGet<T>(
       throw new BcAdminError(0, undefined, `Admin Center API not reachable: ${message}`);
     }
 
-    if (response.ok) return parseSuccessBody(await response.text()) as T;
+    if (response.ok) return parseSuccessBody(await response.text());
 
-    if (RETRYABLE_STATUSES.has(response.status) && attempt < MAX_RETRIES) {
+    if (isRetryable(method, response.status) && attempt < MAX_RETRIES) {
       await response.body?.cancel().catch(() => {});
       await sleep(retryDelayMs(attempt + 1, response.headers.get("Retry-After")));
       continue;

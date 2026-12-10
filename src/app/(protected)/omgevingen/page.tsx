@@ -118,16 +118,15 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
               <tr>
-                <th className="px-4 py-2 font-medium">Klant</th>
-                <th className="px-4 py-2 font-medium">Tenant</th>
-                <th className="px-4 py-2 font-medium">Omgeving</th>
-                <th className="px-4 py-2 font-medium">Type</th>
-                <th className="px-4 py-2 font-medium">Versie</th>
-                <th className="px-4 py-2 font-medium">Land</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 text-right font-medium">Updates</th>
-                <th className="px-4 py-2 font-medium">Volgende update</th>
-                <th className="px-4 py-2 font-medium">Laatst opgehaald</th>
+                <th className="px-3 py-2 font-medium">Klant / tenant</th>
+                <th className="px-3 py-2 font-medium">Omgeving</th>
+                <th className="px-3 py-2 font-medium">Type</th>
+                <th className="px-3 py-2 font-medium">Versie</th>
+                <th className="px-3 py-2 font-medium">Land</th>
+                <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 text-right font-medium">Updates</th>
+                <th className="px-3 py-2 font-medium">Volgende update</th>
+                <th className="px-3 py-2 font-medium">Laatst opgehaald</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -135,24 +134,27 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                 const url = safeExternalUrl(row.webClientLoginUrl);
                 return (
                   <tr key={row.id} className="hover:bg-zinc-50">
-                    <td className="px-4 py-2">
+                    <td className="px-3 py-2">
                       <Link href={`/klanten/${row.customerId}`} className="hover:underline">
                         {row.customerName}
                       </Link>
+                      {/* The tenant usually carries the customer's name: only show it when not. */}
+                      {row.tenantName !== row.customerName && (
+                        <span className="block text-xs text-zinc-500">{row.tenantName}</span>
+                      )}
                     </td>
-                    <td className="px-4 py-2 text-zinc-600">{row.tenantName}</td>
-                    <td className="px-4 py-2">
+                    <td className="px-3 py-2">
                       <EnvironmentName id={row.id} name={row.name} bcUrl={url} />
                     </td>
-                    <td className="px-4 py-2">{typeLabel(row.type)}</td>
-                    <td className="px-4 py-2 font-mono text-xs">{row.version ?? "—"}</td>
-                    <td className="px-4 py-2">{row.countryCode ?? "—"}</td>
-                    <td className="px-4 py-2">
+                    <td className="px-3 py-2">{typeLabel(row.type)}</td>
+                    <td className="px-3 py-2 font-mono text-xs">{row.version ?? "—"}</td>
+                    <td className="px-3 py-2">{row.countryCode ?? "—"}</td>
+                    <td className="px-3 py-2">
                       <span className={`rounded px-1.5 py-0.5 text-xs ${statusClass(row.status)}`}>
                         {statusLabel(row.status)}
                       </span>
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">
+                    <td className="px-3 py-2 text-right tabular-nums">
                       {row.updateCount === null ? (
                         <span className="text-zinc-400" title="Details nog niet opgehaald">
                           —
@@ -168,10 +170,12 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                         <span className="text-zinc-500">0</span>
                       )}
                     </td>
-                    <td className="px-4 py-2 whitespace-nowrap">
+                    <td className="px-3 py-2 whitespace-nowrap">
                       <NextUpdate row={row} />
                     </td>
-                    <td className="px-4 py-2 text-zinc-500">{formatDateTime(row.lastFetchedAt)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-zinc-500">
+                      {formatDateTime(row.lastFetchedAt)}
+                    </td>
                   </tr>
                 );
               })}

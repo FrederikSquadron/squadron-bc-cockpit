@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -142,7 +143,7 @@ export const environmentApps = pgTable(
     version: text("version").notNull(),
     /** "global", "tenant" (PTE) or "dev". */
     appType: text("app_type"),
-    /** "Installed", "UpdatePending" or "Updating". */
+    /** "installed", "updatePending" or "updating" (case varies; compare case-insensitively). */
     state: text("state"),
     lastUpdateAttemptResult: text("last_update_attempt_result"),
     /** Newest available version of a global app; null when there is no update. */
@@ -189,3 +190,82 @@ export const authSessions = pgTable(
 );
 
 export type AuthSession = typeof authSessions.$inferSelect;
+
+/** Actions the cockpit can run against environments. */
+export const RUN_ACTIONS = ["app_update", "app_update_cancel", "bc_update_schedule"] as const;
+export type RunAction = (typeof RUN_ACTIONS)[number];
+
+/** One action started by a user, on one or more environments (bulk in a later step). */
+export const bulkRuns = pgTable(
+  "bulk_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    action: text("action", { enum: RUN_ACTIONS }).notNull(),
+    /** Choices made when starting, e.g. { useUpdateWindow: true }. */
+    parameters: jsonb("parameters").notNull(),
+    startedByName: text("started_by_name").notNull(),
+    startedByEmail: text("started_by_email").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when every item was processed (not when BC finished the operations). */
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [index("bulk_run_started_at_idx").on(table.startedAt)],
+);
+
+export const RUN_ITEM_STATUSES = [
+  "pending",
+  "processing",
+  "requested",
+  "succeeded",
+  "failed",
+  "skipped",
+] as const;
+export type RunItemStatus = (typeof RUN_ITEM_STATUSES)[number];
+
+/**
+ * One environment (and app, for app actions) within a run. Names are a snapshot, so the
+ * history stays readable when the environment or its customer is removed later.
+ */
+export const bulkRunItems = pgTable(
+  "bulk_run_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => bulkRuns.id, { onDelete: "cascade" }),
+    /** SET NULL: the history outlives the environment. */
+    environmentId: uuid("environment_id").references(() => environments.id, {
+      onDelete: "set null",
+    }),
+    customerName: text("customer_name").notNull(),
+    tenantName: text("tenant_name").notNull(),
+    environmentName: text("environment_name").notNull(),
+    environmentType: text("environment_type").notNull(),
+    appId: uuid("app_id"),
+    appName: text("app_name"),
+    appPublisher: text("app_publisher"),
+    fromVersion: text("from_version"),
+    targetVersion: text("target_version"),
+    /** Processing order within the run (dependencies first). */
+    sequence: integer("sequence").notNull().default(0),
+    /**
+     * pending → processing → requested (BC accepted, operation scheduled or running),
+     * succeeded, failed or skipped.
+     */
+    status: text("status", { enum: RUN_ITEM_STATUSES }).notNull().default("pending"),
+    /** BC app operation ID and its last known status, e.g. "scheduled". */
+    operationId: text("operation_id"),
+    operationStatus: text("operation_status"),
+    errorCode: text("error_code"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("bulk_run_item_run_id_idx").on(table.runId),
+    index("bulk_run_item_environment_id_idx").on(table.environmentId),
+  ],
+);
+
+export type BulkRun = typeof bulkRuns.$inferSelect;
+export type BulkRunItem = typeof bulkRunItems.$inferSelect;

@@ -51,18 +51,55 @@ export function safeExternalUrl(url: string | null): string | null {
 
 const APP_TYPE_LABELS: Record<string, string> = { global: "Global", tenant: "PTE", dev: "Dev" };
 
+// Lower-case keys: the live API returns "installed" and "updatePending" where the docs
+// write "Installed" and "UpdatePending".
 const APP_STATE_LABELS: Record<string, string> = {
-  Installed: "Geïnstalleerd",
-  UpdatePending: "Update gepland",
-  Updating: "Wordt bijgewerkt",
+  installed: "Geïnstalleerd",
+  updatepending: "Update gepland",
+  updating: "Wordt bijgewerkt",
 };
+
+/** An update of the app is scheduled (and can be cancelled). */
+export function isUpdatePending(state: string | null): boolean {
+  return state?.toLowerCase() === "updatepending";
+}
+
+/** An update is scheduled or running: don't request another one. */
+export function isUpdateInProgress(state: string | null): boolean {
+  return isUpdatePending(state) || state?.toLowerCase() === "updating";
+}
+
+export type AppStatusDisplay = { label: string; tone: "plain" | "scheduled" | "running" };
+
+/**
+ * One status for an app, combining its state with the last known status of an update
+ * the cockpit started (`operationStatus`), which is more current while BC works on it.
+ */
+export function appStatusDisplay(
+  state: string | null,
+  operationStatus: string | null,
+): AppStatusDisplay {
+  const operation = operationStatus?.toLowerCase();
+  if (operation === "running" || state?.toLowerCase() === "updating") {
+    return { label: "Wordt bijgewerkt", tone: "running" };
+  }
+  if (operation === "scheduled" || isUpdatePending(state)) {
+    return { label: "Update gepland", tone: "scheduled" };
+  }
+  return { label: appStateLabel(state), tone: "plain" };
+}
+
+/** The app's last update attempt failed. */
+export function lastUpdateFailed(result: string | null): boolean {
+  return result?.toLowerCase() === "failed";
+}
 
 export function appTypeLabel(type: string | null): string {
   return type ? (APP_TYPE_LABELS[type] ?? type) : "—";
 }
 
 export function appStateLabel(state: string | null): string {
-  return state ? (APP_STATE_LABELS[state] ?? state) : "—";
+  return state ? (APP_STATE_LABELS[state.toLowerCase()] ?? state) : "—";
 }
 
 /** Apps published by Microsoft (Base Application, System Application, ...). */

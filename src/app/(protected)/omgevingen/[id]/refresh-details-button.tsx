@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui";
 import { refreshEnvironmentDetailsAction, type RefreshResult } from "../actions";
+import { refreshOperationStatusesAction } from "./actions";
 
 /** Fetches apps, updates and the update window of one environment, then reloads the page. */
 export function RefreshDetailsButton({ environmentId }: { environmentId: string }) {
@@ -15,6 +16,8 @@ export function RefreshDetailsButton({ environmentId }: { environmentId: string 
     startTransition(async () => {
       try {
         const [first] = await refreshEnvironmentDetailsAction([environmentId]);
+        // Also the status of app updates started from the cockpit (e.g. running).
+        await refreshOperationStatusesAction(environmentId).catch(() => null);
         setResult(first ?? null);
       } catch {
         setResult({

@@ -9,15 +9,26 @@ import {
   statusLabel,
   typeLabel,
 } from "@/lib/environment-labels";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatMonth } from "@/lib/format";
+import { toBrusselsParts } from "@/lib/time";
 import { environmentListHref } from "@/lib/links";
 import { requireUser } from "@/server/auth/session";
 import { isDetailsSyncable } from "@/server/environments/details";
 import { describeSyncError } from "@/server/environments/errors";
 import { getEnvironmentDetail } from "@/server/environments/list";
+import { isGaTarget } from "@/server/runs/schedule";
+import {
+  APP_UPDATE_BATCH,
+  listRecentEnvironmentActions,
+  openOperationStatusByApp,
+} from "@/server/runs/service";
+import type { Environment } from "@/server/db/schema";
 import { AppsTable } from "./apps-table";
 import { Fact } from "./fact";
+import type { ActionEnvironment } from "./app-update-dialog";
+import { RecentActions } from "./recent-actions";
 import { RefreshDetailsButton } from "./refresh-details-button";
+import { ScheduleUpdateButton, type SchedulableTarget } from "./schedule-update-button";
 import { UpdateCard } from "./update-card";
 
 export default function EnvironmentPage({ params, searchParams }: PageProps<"/omgevingen/[id]">) {
@@ -40,10 +51,18 @@ async function EnvironmentDetail({
   await requireUser();
   const { id } = await params;
   const { updates } = await searchParams;
-  const detail = await getEnvironmentDetail(id);
+  const [detail, recentActions, openOperations] = await Promise.all([
+    getEnvironmentDetail(id),
+    listRecentEnvironmentActions(id),
+    openOperationStatusByApp(id),
+  ]);
   if (!detail) notFound();
 
   const env = detail.environment;
+  // Write actions only on active environments (BC refuses the others anyway).
+  const actionEnvironment: ActionEnvironment | null = isDetailsSyncable(env.status)
+    ? { id: env.id, name: env.name, type: env.type, updateWindow: updateWindowText(env) }
+    : null;
   const bcUrl = safeExternalUrl(env.webClientLoginUrl);
   const updateCount = detail.apps.filter((app) => app.availableVersion !== null).length;
   const error =
@@ -134,7 +153,19 @@ async function EnvironmentDetail({
         )}
       </section>
 
-      <UpdateCard environment={env} />
+      <UpdateCard
+        environment={env}
+        action={
+          actionEnvironment && env.updateTargets ? (
+            <ScheduleUpdateButton
+              environment={actionEnvironment}
+              targets={schedulableTargets(env)}
+              defaultDate={env.nextUpdateAt ? toBrusselsParts(env.nextUpdateAt).date : ""}
+              defaultTime={defaultScheduleTime(env)}
+            />
+          ) : undefined
+        }
+      />
 
       <Card
         title={
@@ -147,6 +178,11 @@ async function EnvironmentDetail({
           {detail.apps.length > 0 ? (
             <AppsTable
               initialOnlyUpdates={updates === "1"}
+              actions={
+                actionEnvironment
+                  ? { environment: actionEnvironment, batchSize: APP_UPDATE_BATCH, openOperations }
+                  : null
+              }
               apps={detail.apps.map((app) => ({
                 appId: app.appId,
                 name: app.name,
@@ -168,6 +204,43 @@ async function EnvironmentDetail({
           )}
         </div>
       </Card>
+
+      <RecentActions
+        actions={recentActions}
+        environmentId={actionEnvironment ? actionEnvironment.id : null}
+      />
     </>
   );
+}
+
+/** "22:00 – 04:00 (Romance Standard Time)", or null when no window is set. */
+function updateWindowText(env: Environment): string | null {
+  if (!env.updateWindowStart && !env.updateWindowEnd) return null;
+  const zone = env.updateWindowTimeZone ? ` (${env.updateWindowTimeZone})` : "";
+  return `${env.updateWindowStart ?? "?"} – ${env.updateWindowEnd ?? "?"}${zone}`;
+}
+
+/** Start of the update window, but only when it's Belgian time ("Romance Standard Time"). */
+function defaultScheduleTime(env: Environment): string {
+  const start = env.updateWindowStart ?? "";
+  return env.updateWindowTimeZone === "Romance Standard Time" && /^\d{2}:\d{2}$/.test(start)
+    ? start
+    : "";
+}
+
+/** GA target versions for the schedule dialog, with their limits in Belgian time. */
+function schedulableTargets(env: Environment): SchedulableTarget[] {
+  return (env.updateTargets ?? []).filter(isGaTarget).map((target) => {
+    const latest = target.latestSelectableDateTime
+      ? new Date(target.latestSelectableDateTime)
+      : null;
+    return {
+      version: target.targetVersion,
+      available: target.available,
+      selected: target.selected,
+      expectedLabel: target.expectedMonth ? formatMonth(target.expectedMonth) : null,
+      latestDate: latest ? toBrusselsParts(latest).date : null,
+      latestLabel: latest ? formatDateTime(latest) : null,
+    };
+  });
 }

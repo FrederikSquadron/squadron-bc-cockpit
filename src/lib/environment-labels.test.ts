@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  appStateLabel,
+  appStatusDisplay,
   appTypeLabel,
+  isUpdateInProgress,
+  isUpdatePending,
+  lastUpdateFailed,
   isMicrosoftApp,
   ringLabel,
   rolloutStatusLabel,
@@ -11,6 +16,28 @@ import {
 } from "./environment-labels";
 
 describe("environment labels", () => {
+  it("reads app states regardless of case", () => {
+    expect(appStateLabel("updatePending")).toBe("Update gepland");
+    expect(appStateLabel("Installed")).toBe("Geïnstalleerd");
+    expect(isUpdatePending("updatePending")).toBe(true);
+    expect(isUpdateInProgress("updating")).toBe(true);
+    expect(isUpdateInProgress("installed")).toBe(false);
+    expect(lastUpdateFailed("failed")).toBe(true);
+  });
+
+  it("combines app state and operation status into one status", () => {
+    expect(appStatusDisplay("updatePending", "scheduled")).toEqual({
+      label: "Update gepland",
+      tone: "scheduled",
+    });
+    expect(appStatusDisplay("updatePending", "Running")).toEqual({
+      label: "Wordt bijgewerkt",
+      tone: "running",
+    });
+    expect(appStatusDisplay("installed", "scheduled").label).toBe("Update gepland");
+    expect(appStatusDisplay("installed", null)).toEqual({ label: "Geïnstalleerd", tone: "plain" });
+  });
+
   it("labels update and rollout statuses", () => {
     expect(updateStatusLabel("scheduled")).toBe("Gepland");
     expect(updateStatusLabel("Scheduled")).toBe("Gepland");
