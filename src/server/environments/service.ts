@@ -2,9 +2,15 @@ import "server-only";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { withDelegatedTokens, type TokenAcquirer } from "@/server/auth/tokens";
 import { listEnvironments, type AdminEnvironment } from "@/server/bc-admin/environments";
+import {
+  getQuotas,
+  getUsedStorage,
+  type EnvironmentStorage,
+  type TenantQuotas,
+} from "@/server/bc-admin/storage";
 import { isGuid } from "@/server/customers/validation";
 import { db } from "@/server/db/client";
-import { environments, tenants, type Environment } from "@/server/db/schema";
+import { environments, storageSnapshots, tenants, type Environment } from "@/server/db/schema";
 import { isUserSessionFailure, toSyncFailure, type SyncFailure } from "./errors";
 
 const dbNow = sql`now()`;
@@ -56,15 +62,61 @@ const syncTargetColumns = {
   entraTenantId: tenants.entraTenantId,
 };
 
+/** Outcome of fetching storage and quotas next to the environments. */
+type StorageFetch = {
+  storage: EnvironmentStorage[] | null;
+  quotas: TenantQuotas | null;
+  failure: SyncFailure | null;
+};
+
+/** Fetches used storage and quotas; a failure here never fails the environment sync. */
+async function fetchStorage(entraTenantId: string, getToken: TokenAcquirer): Promise<StorageFetch> {
+  const [storage, quotas] = await Promise.allSettled([
+    getUsedStorage(entraTenantId, getToken),
+    getQuotas(entraTenantId, getToken),
+  ]);
+  const rejected = [storage, quotas].find((result) => result.status === "rejected");
+  return {
+    storage: storage.status === "fulfilled" ? storage.value : null,
+    quotas: quotas.status === "fulfilled" ? quotas.value : null,
+    failure: rejected ? toSyncFailure(rejected.reason) : null,
+  };
+}
+
+/** Tenant columns for the storage part of a sync; values that weren't fetched are kept. */
+function tenantStorageValues({ storage, quotas, failure }: StorageFetch) {
+  return {
+    storageLastSyncAt: dbNow,
+    storageLastSyncStatus: failure ? ("error" as const) : ("ok" as const),
+    storageLastSyncErrorCode: failure?.code ?? null,
+    storageLastSyncErrorMessage: failure?.message ?? null,
+    ...(storage && {
+      storageUsedKb: storage.reduce((sum, item) => sum + (item.storageKb ?? 0), 0),
+    }),
+    ...(quotas && {
+      storageQuotaKb: quotas.storageKb,
+      productionQuota: quotas.production,
+      sandboxQuota: quotas.sandbox,
+      quotasRaw: quotas.raw,
+    }),
+  };
+}
+
 /**
  * Fetches the environments of one tenant from the Admin Center API (delegated, as the
- * signed-in user) and replaces the stored copy. On failure the stored environments are
- * kept and the error is recorded on the tenant. Never throws for API or token errors.
+ * signed-in user) and replaces the stored copy. Used storage and quotas are fetched at
+ * the same time; each successful storage fetch also saves a snapshot per environment.
+ * On failure the stored environments are kept and the error is recorded on the tenant.
+ * Never throws for API or token errors.
  */
 async function syncTarget(tenant: SyncTarget, getToken: TokenAcquirer): Promise<SyncResult> {
   let fetched: AdminEnvironment[];
+  let storageFetch: StorageFetch;
   try {
-    fetched = await listEnvironments(tenant.entraTenantId, getToken);
+    [fetched, storageFetch] = await Promise.all([
+      listEnvironments(tenant.entraTenantId, getToken),
+      fetchStorage(tenant.entraTenantId, getToken),
+    ]);
   } catch (error) {
     const failure = toSyncFailure(error);
     if (!isUserSessionFailure(failure.code)) {
@@ -82,6 +134,15 @@ async function syncTarget(tenant: SyncTarget, getToken: TokenAcquirer): Promise<
   }
 
   const names = fetched.map((env) => env.name);
+  const { storage } = storageFetch;
+  // Environment names are compared case-insensitively, as BC does.
+  const storageByName = new Map(
+    (storage ?? []).map((item) => [item.environmentName.toLowerCase(), item.storageKb]),
+  );
+  const storageValues = (name: string) =>
+    storage
+      ? { storageKb: storageByName.get(name.toLowerCase()) ?? null, storageFetchedAt: dbNow }
+      : {};
   // One transaction: upsert what the API returned, drop what it no longer returns.
   await db().batch([
     db()
@@ -91,6 +152,7 @@ async function syncTarget(tenant: SyncTarget, getToken: TokenAcquirer): Promise<
         lastSyncStatus: "ok",
         lastSyncErrorCode: null,
         lastSyncErrorMessage: null,
+        ...tenantStorageValues(storageFetch),
       })
       .where(eq(tenants.id, tenant.id)),
     db()
@@ -101,7 +163,7 @@ async function syncTarget(tenant: SyncTarget, getToken: TokenAcquirer): Promise<
           : eq(environments.tenantId, tenant.id),
       ),
     ...fetched.map((env) => {
-      const values = toEnvironmentValues(env);
+      const values = { ...toEnvironmentValues(env), ...storageValues(env.name) };
       return db()
         .insert(environments)
         .values({ tenantId: tenant.id, name: env.name, ...values, lastFetchedAt: dbNow })
@@ -110,6 +172,17 @@ async function syncTarget(tenant: SyncTarget, getToken: TokenAcquirer): Promise<
           set: { ...values, lastFetchedAt: dbNow },
         });
     }),
+    // A snapshot of every environment of the tenant, after the upserts above.
+    ...(storage
+      ? [
+          db()
+            .insert(storageSnapshots)
+            // Column order of the table: id, environment_id, storage_kb, taken_at.
+            .select(
+              sql`select gen_random_uuid(), ${environments.id}, ${environments.storageKb}, now() from ${environments} where ${environments.tenantId} = ${tenant.id}`,
+            ),
+        ]
+      : []),
   ]);
   return { ok: true, tenantId: tenant.id, tenantName: tenant.name, count: fetched.length };
 }

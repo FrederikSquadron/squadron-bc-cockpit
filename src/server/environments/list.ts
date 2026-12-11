@@ -4,6 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/server/db/client";
 import { escapeLike } from "@/server/db/like";
 import { isGuid } from "@/server/customers/validation";
+import { STORAGE_CRITICAL_RATIO, STORAGE_WARNING_RATIO } from "@/lib/storage";
 import { addOns, customers, environmentApps, environments, tenants } from "@/server/db/schema";
 import { withoutDetailsFilters, type EnvironmentFilters } from "./filters";
 
@@ -16,6 +17,8 @@ export type EnvironmentListRow = {
   status: string | null;
   webClientLoginUrl: string | null;
   lastFetchedAt: Date;
+  /** Used database storage in kB; null when unknown or never fetched. */
+  storageKb: number | null;
   /** Apps with an available update; null when the details were never fetched. */
   updateCount: number | null;
   /** The details (apps, updates) were fetched successfully at least once. */
@@ -45,6 +48,12 @@ function filterConditions(filters: EnvironmentFilters): SQL | undefined {
   }
   if (filters.land) conditions.push(eq(environments.countryCode, filters.land));
   if (filters.status) conditions.push(eq(environments.status, filters.status));
+  if (filters.opslag) {
+    const ratio = filters.opslag === "kritiek" ? STORAGE_CRITICAL_RATIO : STORAGE_WARNING_RATIO;
+    conditions.push(
+      sql`${tenants.storageQuotaKb} > 0 and ${tenants.storageUsedKb} >= ${tenants.storageQuotaKb} * ${ratio}::numeric`,
+    );
+  }
   if (filters.q) {
     const pattern = `%${escapeLike(filters.q)}%`;
     conditions.push(
@@ -117,6 +126,7 @@ export async function listEnvironmentRows(
       status: environments.status,
       webClientLoginUrl: environments.webClientLoginUrl,
       lastFetchedAt: environments.lastFetchedAt,
+      storageKb: environments.storageKb,
       updateCount: updateCountSql,
       detailsFetched: sql<boolean>`${environments.updateTargets} is not null`,
       nextUpdateVersion: environments.nextUpdateVersion,

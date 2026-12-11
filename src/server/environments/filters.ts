@@ -32,6 +32,11 @@ export type EnvironmentFilters = {
   addon?: string;
   /** With `addon`: an app of the add-on has an update ("ja") or none has ("nee"). */
   addonUpdate?: "ja" | "nee";
+  /**
+   * The tenant uses at least the warning share (70%, "hoog") or the critical share
+   * (85%, "kritiek") of its storage quota.
+   */
+  opslag?: "hoog" | "kritiek";
 };
 
 /** Filters that only match environments whose details (apps, updates) were fetched. */
@@ -93,6 +98,8 @@ export function parseEnvironmentFilters(params: SearchParams): EnvironmentFilter
   if (app) filters.app = app;
   const versieLager = first(params.versieLager);
   if (VERSION_PATTERN.test(versieLager)) filters.versieLager = versieLager;
+  const opslag = first(params.opslag);
+  if (opslag === "hoog" || opslag === "kritiek") filters.opslag = opslag;
   const addon = first(params.addon).toLowerCase();
   if (isGuid(addon)) {
     filters.addon = addon;

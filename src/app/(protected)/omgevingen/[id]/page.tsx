@@ -13,6 +13,7 @@ import { formatDateTime, formatMonth } from "@/lib/format";
 import { toBrusselsParts } from "@/lib/time";
 import { formatUpdateWindow } from "@/lib/update-window";
 import { environmentListHref } from "@/lib/links";
+import { formatStorage, tableInformationUrl } from "@/lib/storage";
 import { addOnNamesByApp } from "@/server/add-ons/service";
 import { requireUser } from "@/server/auth/session";
 import { isDetailsSyncable } from "@/server/environments/details";
@@ -107,7 +108,7 @@ async function EnvironmentDetail({
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-4 lg:grid-cols-7">
         <Fact label="Type">{typeLabel(env.type)}</Fact>
         <Fact label="Versie">
           <span className="font-mono">{env.version ?? "—"}</span>
@@ -120,6 +121,22 @@ async function EnvironmentDetail({
         <Fact label="Land">{env.countryCode ?? "—"}</Fact>
         <Fact label="Datacenter">{env.locationName ?? "—"}</Fact>
         <Fact label="Releasering">{ringLabel(env.ringName)}</Fact>
+        <Fact label="Opslag">
+          <span className="tabular-nums">
+            {env.storageFetchedAt ? formatStorage(env.storageKb) : "—"}
+          </span>
+          {actionEnvironment && (
+            <a
+              href={tableInformationUrl(detail.entraTenantId, env.name)}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-2 text-xs text-zinc-600 hover:underline"
+              title="Grootte per tabel, op de pagina Table Information in BC"
+            >
+              per tabel ↗
+            </a>
+          )}
+        </Fact>
       </dl>
       <p className="-mt-3 text-xs text-zinc-500">
         Omgeving laatst opgehaald {formatDateTime(env.lastFetchedAt)}

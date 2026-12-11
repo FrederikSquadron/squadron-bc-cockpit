@@ -49,6 +49,12 @@ describe("parseEnvironmentFilters", () => {
     });
   });
 
+  it("keeps only the known storage filter value", () => {
+    expect(parseEnvironmentFilters({ opslag: "hoog" })).toEqual({ opslag: "hoog" });
+    expect(parseEnvironmentFilters({ opslag: "kritiek" })).toEqual({ opslag: "kritiek" });
+    expect(parseEnvironmentFilters({ opslag: "laag" })).toEqual({});
+  });
+
   it("limits the search text", () => {
     expect(parseEnvironmentFilters({ q: "x".repeat(500) }).q).toHaveLength(100);
   });

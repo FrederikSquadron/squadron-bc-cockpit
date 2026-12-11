@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -56,6 +57,20 @@ export const tenants = pgTable(
     lastSyncErrorCode: text("last_sync_error_code"),
     /** Error message of the last failed sync, as returned by Entra or the API. */
     lastSyncErrorMessage: text("last_sync_error_message"),
+    /** Sum of the known used storage of all environments of the tenant, in kB. */
+    storageUsedKb: bigint("storage_used_kb", { mode: "number" }),
+    /** Total storage quota of the tenant in kB; null when unknown. */
+    storageQuotaKb: bigint("storage_quota_kb", { mode: "number" }),
+    /** Allowed number of production and sandbox environments; null when unknown. */
+    productionQuota: integer("production_quota"),
+    sandboxQuota: integer("sandbox_quota"),
+    /** "Get allowed quotas" response as returned (its shape isn't documented). */
+    quotasRaw: jsonb("quotas_raw"),
+    /** Last attempt to fetch storage and quotas (done with every environment sync). */
+    storageLastSyncAt: timestamp("storage_last_sync_at", { withTimezone: true }),
+    storageLastSyncStatus: text("storage_last_sync_status", { enum: ["ok", "error"] }),
+    storageLastSyncErrorCode: text("storage_last_sync_error_code"),
+    storageLastSyncErrorMessage: text("storage_last_sync_error_message"),
     ...auditColumns,
   },
   (table) => [
@@ -91,6 +106,10 @@ export const environments = pgTable(
       withTimezone: true,
     }),
     raw: jsonb("raw").notNull(),
+    /** Used database storage in kB; null when unknown or never fetched. */
+    storageKb: bigint("storage_kb", { mode: "number" }),
+    /** When the used storage was last fetched successfully. */
+    storageFetchedAt: timestamp("storage_fetched_at", { withTimezone: true }),
     /** When this environment was last returned by the API. */
     lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }).notNull().defaultNow(),
     /** Last attempt to fetch the details (apps, available updates) of this environment. */
@@ -158,6 +177,27 @@ export const environmentApps = pgTable(
   },
   (table) => [
     uniqueIndex("environment_app_environment_id_app_id_uq").on(table.environmentId, table.appId),
+  ],
+);
+
+/**
+ * Used storage of an environment at one moment, saved with every successful storage
+ * fetch, for a trend later on.
+ */
+export const storageSnapshots = pgTable(
+  "storage_snapshot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** CASCADE: the history goes with its environment. */
+    environmentId: uuid("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    /** Null when BC couldn't calculate it. */
+    storageKb: bigint("storage_kb", { mode: "number" }),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("storage_snapshot_environment_id_taken_at_idx").on(table.environmentId, table.takenAt),
   ],
 );
 

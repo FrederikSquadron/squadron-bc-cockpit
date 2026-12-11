@@ -22,6 +22,7 @@ export type FilterFormProps = {
     versieLager?: string;
     addon?: string;
     addonUpdate?: string;
+    opslag?: string;
   };
   options: {
     customers: Option[];
@@ -42,6 +43,11 @@ const APP_UPDATE_OPTIONS: Option[] = [
 const ADD_ON_UPDATE_OPTIONS: Option[] = [
   { value: "ja", label: "Met update" },
   { value: "nee", label: "Zonder update" },
+];
+
+const STORAGE_OPTIONS: Option[] = [
+  { value: "hoog", label: "70% of meer van quota" },
+  { value: "kritiek", label: "85% of meer van quota" },
 ];
 
 const selectClass =
@@ -166,6 +172,12 @@ export function FilterForm({ values, options, hasFilters }: FilterFormProps) {
           inputMode="decimal"
         />
       </Labeled>
+      <FilterSelect
+        name="opslag"
+        label="Opslag tenant"
+        value={values.opslag}
+        options={STORAGE_OPTIONS}
+      />
       <div className="flex items-end">
         <button
           type="submit"

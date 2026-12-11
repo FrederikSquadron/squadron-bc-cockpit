@@ -3,6 +3,7 @@ import { Card } from "@/components/ui";
 import { safeExternalUrl, statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
 import { formatDateTime } from "@/lib/format";
 import { environmentListHref } from "@/lib/links";
+import { countAgainstLimit, formatStorage, storageUsage, type StorageLevel } from "@/lib/storage";
 import type { Environment, Tenant } from "@/server/db/schema";
 import { describeSyncError } from "@/server/environments/errors";
 import { syncCustomerAction, syncTenantAction } from "../actions";
@@ -134,6 +135,8 @@ function TenantEnvironments({
         </div>
       )}
 
+      <TenantStorage tenant={tenant} environments={environments} />
+
       {environments.length === 0 ? (
         tenant.lastSyncStatus === "ok" && (
           <p className="text-sm text-zinc-600">Geen omgevingen gevonden in deze tenant.</p>
@@ -148,6 +151,7 @@ function TenantEnvironments({
                 <th className="py-2 pr-4 font-medium">Versie</th>
                 <th className="py-2 pr-4 font-medium">Land</th>
                 <th className="py-2 pr-4 font-medium">Status</th>
+                <th className="py-2 pr-4 text-right font-medium">Opslag</th>
                 <th className="py-2 font-medium">Laatst opgehaald</th>
               </tr>
             </thead>
@@ -169,6 +173,9 @@ function TenantEnvironments({
                       {statusLabel(env.status)}
                     </span>
                   </td>
+                  <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
+                    {formatStorage(env.storageKb)}
+                  </td>
                   <td className="py-2 text-zinc-500">{formatDateTime(env.lastFetchedAt)}</td>
                 </tr>
               ))}
@@ -177,5 +184,111 @@ function TenantEnvironments({
         </div>
       )}
     </section>
+  );
+}
+
+const BAR_CLASS: Record<StorageLevel, string> = {
+  ok: "bg-green-600",
+  warning: "bg-amber-500",
+  critical: "bg-red-600",
+  over: "bg-red-600",
+};
+
+/** Used storage against the quota, and the environment count against the limits. */
+function TenantStorage({ tenant, environments }: { tenant: Tenant; environments: Environment[] }) {
+  if (!tenant.storageLastSyncAt) {
+    return tenant.lastSyncAt ? (
+      <p className="text-xs text-zinc-500">
+        Opslag en quota nog niet opgehaald. Haal de omgevingen opnieuw op.
+      </p>
+    ) : null;
+  }
+  const used = tenant.storageUsedKb;
+  const usage = used === null ? null : storageUsage(used, tenant.storageQuotaKb);
+  const production = environments.filter((env) => env.type === "Production").length;
+  const sandbox = environments.filter((env) => env.type === "Sandbox").length;
+  const overEnvironments =
+    (tenant.productionQuota !== null && production > tenant.productionQuota) ||
+    (tenant.sandboxQuota !== null && sandbox > tenant.sandboxQuota);
+
+  return (
+    <div className="space-y-2 rounded-md border border-zinc-200 p-3 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <p>
+          <span className="font-medium">Opslag:</span>{" "}
+          {used === null ? (
+            "onbekend"
+          ) : tenant.storageQuotaKb === null ? (
+            <>{formatStorage(used)} · quota onbekend</>
+          ) : (
+            <>
+              {formatStorage(used)} van {formatStorage(tenant.storageQuotaKb)}
+              {usage && ` (${usage.percent}%)`}
+            </>
+          )}
+        </p>
+        <p className="text-zinc-700">
+          Productie: {countAgainstLimit(production, tenant.productionQuota)} · Sandbox:{" "}
+          {countAgainstLimit(sandbox, tenant.sandboxQuota)}
+        </p>
+      </div>
+      {usage && (
+        <div className="space-y-1">
+          <div
+            className="h-3 overflow-hidden rounded-full bg-zinc-200"
+            role="meter"
+            aria-label="Gebruikte opslag"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.min(usage.percent, 100)}
+          >
+            <div
+              className={`h-full ${BAR_CLASS[usage.level]}`}
+              style={{ width: `${Math.min(usage.percent, 100)}%` }}
+            />
+          </div>
+          {used !== null && tenant.storageQuotaKb !== null && (
+            <div className="flex justify-between text-xs text-zinc-600">
+              <span>{formatStorage(used)} gebruikt</span>
+              <span>
+                {used <= tenant.storageQuotaKb
+                  ? `${formatStorage(tenant.storageQuotaKb - used)} beschikbaar`
+                  : `${formatStorage(used - tenant.storageQuotaKb)} boven quota`}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+      {usage?.level === "warning" && (
+        <p className="text-amber-800">De tenant gebruikt 70% of meer van zijn opslagquota.</p>
+      )}
+      {usage?.level === "critical" && (
+        <p className="text-red-800">
+          De tenant gebruikt 85% of meer van zijn opslagquota: bijna vol.
+        </p>
+      )}
+      {(usage?.level === "over" || overEnvironments) && (
+        <p className="text-red-800">
+          {usage?.level === "over"
+            ? "De opslagquota is overschreden"
+            : "Er zijn meer omgevingen dan toegelaten"}
+          : nieuwe omgevingen aanmaken of kopiëren is geblokkeerd. De bestaande omgevingen blijven
+          werken.
+        </p>
+      )}
+      {tenant.storageLastSyncStatus === "error" && (
+        <p className="text-xs text-red-700">
+          Opslag of quota konden niet (volledig) opgehaald worden bij de laatste ophaling
+          {tenant.storageLastSyncErrorCode && (
+            <span className="font-mono"> ({tenant.storageLastSyncErrorCode})</span>
+          )}
+          . De getoonde waarden kunnen ouder zijn.
+        </p>
+      )}
+      <p className="text-xs text-zinc-500">
+        Opgehaald {formatDateTime(tenant.storageLastSyncAt)}. De opslag per omgeving staat in de
+        tabel hieronder; per tabel zie je ze in BC op de pagina Table Information.
+      </p>
+    </div>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { safeExternalUrl, statusClass, statusLabel, typeLabel } from "@/lib/environment-labels";
 import { formatDate, formatDateTime, formatMonth } from "@/lib/format";
+import { formatStorage } from "@/lib/storage";
 import { requireUser } from "@/server/auth/session";
 import { describeSyncError } from "@/server/environments/errors";
 import {
@@ -136,6 +137,7 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                   <th className="px-3 py-2 font-medium">Versie</th>
                   <th className="px-3 py-2 font-medium">Land</th>
                   <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 text-right font-medium">Opslag</th>
                   <th className="px-3 py-2 text-right font-medium">Updates</th>
                   <th className="px-3 py-2 font-medium">Volgende update</th>
                   <th className="px-3 py-2 font-medium">Laatst opgehaald</th>
@@ -170,6 +172,15 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
                         >
                           {statusLabel(row.status)}
                         </span>
+                      </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                        {row.storageKb === null ? (
+                          <span className="text-zinc-400" title="Opslag onbekend">
+                            —
+                          </span>
+                        ) : (
+                          formatStorage(row.storageKb)
+                        )}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">
                         {row.updateCount === null ? (
