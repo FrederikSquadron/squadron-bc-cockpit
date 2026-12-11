@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { RUN_STATUS_BATCH, type EnvironmentStatusRefresh } from "@/lib/run-status";
 import { requireUser } from "@/server/auth/session";
 import {
   pendingBulkItems,
@@ -18,6 +19,7 @@ import {
 } from "@/server/runs/bulk-app-updates";
 import type { BulkItemRef, StartedBulkRun } from "@/server/runs/bulk-kind";
 import { bulkScheduleParametersSchema, MAX_BULK_ENVIRONMENTS } from "@/server/runs/bulk-schedule";
+import { openRunEnvironments, refreshRunStatuses } from "@/server/runs/run-status";
 import { completeRun, type ItemResult } from "@/server/runs/service";
 
 // Every action verifies the session itself: proxy.ts is only an optimistic check.
@@ -116,4 +118,26 @@ export async function pendingBulkItemsAction(
   await requireUser();
   const parsed = guid.safeParse(runId);
   return parsed.success ? pendingBulkItems(parsed.data) : { items: [], batchSize: 1 };
+}
+
+/** Environments with open (requested) app updates, of one run or of every run (null). */
+export async function openRunEnvironmentsAction(
+  runId: unknown,
+): Promise<{ environmentId: string; label: string }[]> {
+  await requireUser();
+  const parsed = guid.nullable().safeParse(runId);
+  return parsed.success ? openRunEnvironments(parsed.data) : [];
+}
+
+/** Checks the open app updates of a run (or all runs: null) in a few environments. */
+export async function refreshRunStatusesAction(
+  runId: unknown,
+  environmentIds: unknown,
+): Promise<EnvironmentStatusRefresh[]> {
+  await requireUser();
+  const parsed = z
+    .object({ runId: guid.nullable(), environmentIds: z.array(guid).max(RUN_STATUS_BATCH) })
+    .safeParse({ runId, environmentIds });
+  if (!parsed.success) return [];
+  return refreshRunStatuses(parsed.data.runId, parsed.data.environmentIds);
 }

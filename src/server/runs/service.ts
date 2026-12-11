@@ -533,8 +533,11 @@ export async function scheduleBcUpdate(
 /** Most open operations checked per environment in one go. */
 const MAX_OPEN_OPERATIONS = 30;
 
-/** App-update items of an environment that BC accepted but that haven't finished yet. */
-async function openOperationItems(environmentId: string) {
+/**
+ * App-update items of an environment that BC accepted but that haven't finished yet;
+ * only those of one run when `runId` is given.
+ */
+async function openOperationItems(environmentId: string, runId?: string) {
   return db()
     .select({
       id: bulkRunItems.id,
@@ -550,26 +553,40 @@ async function openOperationItems(environmentId: string) {
         eq(bulkRunItems.status, "requested"),
         isNotNull(bulkRunItems.operationId),
         isNotNull(bulkRunItems.appId),
+        runId ? eq(bulkRunItems.runId, runId) : undefined,
       ),
     )
     .orderBy(desc(bulkRunItems.createdAt))
     .limit(MAX_OPEN_OPERATIONS);
 }
 
+export type OperationRefresh = {
+  /** Operations BC answered for. */
+  checked: number;
+  /** Of those, finished (succeeded or failed). */
+  finished: number;
+  succeeded: number;
+  failed: number;
+};
+
+const NOTHING_CHECKED: OperationRefresh = { checked: 0, finished: 0, succeeded: 0, failed: 0 };
+
 /**
- * Asks BC for the current status of the open app operations of an environment and stores
- * it (e.g. scheduled → running → succeeded). Failures to check leave an item as it was.
+ * Asks BC for the current status of the open app operations of an environment (of one
+ * run, if given) and stores it (e.g. scheduled → running → succeeded). Failures to check
+ * leave an item as it was.
  */
 export async function refreshOpenOperations(
   environmentId: string,
-): Promise<{ checked: number; finished: number }> {
-  if (!isGuid(environmentId)) return { checked: 0, finished: 0 };
+  runId?: string,
+): Promise<OperationRefresh> {
+  if (!isGuid(environmentId) || (runId !== undefined && !isGuid(runId))) return NOTHING_CHECKED;
   const [items, contexts] = await Promise.all([
-    openOperationItems(environmentId),
+    openOperationItems(environmentId, runId),
     loadEnvironments([environmentId]),
   ]);
   const env = contexts.get(environmentId);
-  if (!env || items.length === 0) return { checked: 0, finished: 0 };
+  if (!env || items.length === 0) return NOTHING_CHECKED;
 
   const statuses = await withDelegatedTokens((getToken) =>
     Promise.all(
@@ -598,6 +615,8 @@ export async function refreshOpenOperations(
   return {
     checked: statuses.filter((status) => status !== null).length,
     finished: statuses.filter((status) => status !== null && status !== "requested").length,
+    succeeded: statuses.filter((status) => status === "succeeded").length,
+    failed: statuses.filter((status) => status === "failed").length,
   };
 }
 

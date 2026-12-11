@@ -4,6 +4,7 @@ import { formatDateTime } from "@/lib/format";
 import { describeRunParameters, runTitle } from "@/lib/run-labels";
 import { requireUser } from "@/server/auth/session";
 import { listRuns, RUN_LIST_LIMIT, type RunSummary } from "@/server/runs/history";
+import { RefreshRunStatusButton } from "./refresh-run-status-button";
 import { StatusCounts } from "./status-counts";
 
 export default function ActionsPage() {
@@ -29,12 +30,19 @@ async function RunList() {
   if (runs.length === 0) {
     return <p className="text-sm text-zinc-600">Nog geen acties vanuit de cockpit.</p>;
   }
+  // Open app updates over every run; the button checks them all, not only those listed.
+  const openAppUpdates = runs
+    .filter((run) => run.action === "app_update")
+    .reduce((total, run) => total + run.counts.requested, 0);
   return (
     <div className="space-y-3">
-      <p className="text-sm text-zinc-600">
-        Alle acties die vanuit de cockpit gestart zijn, de nieuwste eerst
-        {runs.length === RUN_LIST_LIMIT ? ` (de laatste ${RUN_LIST_LIMIT})` : ""}.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-zinc-600">
+          Alle acties die vanuit de cockpit gestart zijn, de nieuwste eerst
+          {runs.length === RUN_LIST_LIMIT ? ` (de laatste ${RUN_LIST_LIMIT})` : ""}.
+        </p>
+        <RefreshRunStatusButton runId={null} open={openAppUpdates} />
+      </div>
       <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
+import { standPerEnvironment, type EnvironmentStand } from "@/lib/run-stand";
 import { describeRunParameters, ITEM_STATUS, runTitle, versionAndDate } from "@/lib/run-labels";
 import { requireUser } from "@/server/auth/session";
 import type { BulkRunItem } from "@/server/db/schema";
@@ -11,6 +12,7 @@ import { getRun } from "@/server/runs/history";
 import { describeActionError, operationStatusLabel } from "@/server/runs/outcome";
 import { Fact } from "../../omgevingen/[id]/fact";
 import { StatusCounts } from "../status-counts";
+import { RefreshRunStatusButton } from "../refresh-run-status-button";
 import { ContinueRunButton, RetryRunButton } from "./run-buttons";
 
 export default function RunPage({ params }: PageProps<"/acties/[id]">) {
@@ -43,6 +45,12 @@ async function RunDetails({ params }: Pick<PageProps<"/acties/[id]">, "params">)
       .map((item) => item.environmentId),
   ).size;
   const parameters = describeRunParameters(run.action, run.parameters);
+  // App updates BC accepted but that haven't finished: their status can be checked.
+  const openOperations =
+    run.action === "app_update"
+      ? items.filter((item) => item.status === "requested" && item.operationId).length
+      : 0;
+  const stand = isApp ? standPerEnvironment(items) : [];
 
   return (
     <div className="space-y-6">
@@ -84,19 +92,28 @@ async function RunDetails({ params }: Pick<PageProps<"/acties/[id]">, "params">)
             ))}
           </div>
         )}
-        {/* Always mounted for a bulk run: a dialog stays open after its count drops to 0. */}
-        {bulkKind && (
-          <div className="mt-4 flex flex-wrap gap-3 border-t border-zinc-100 pt-4 empty:hidden">
-            <RetryRunButton
-              runId={run.id}
-              kind={bulkKind}
-              failed={failedItems.length}
-              production={failedProduction}
-            />
-            <ContinueRunButton runId={run.id} kind={bulkKind} pending={counts.pending} />
+        {/* Always mounted: a dialog or message stays after its count drops to 0. */}
+        {(bulkKind || run.action === "app_update") && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4 empty:hidden">
+            {bulkKind && (
+              <>
+                <RetryRunButton
+                  runId={run.id}
+                  kind={bulkKind}
+                  failed={failedItems.length}
+                  production={failedProduction}
+                />
+                <ContinueRunButton runId={run.id} kind={bulkKind} pending={counts.pending} />
+              </>
+            )}
+            {run.action === "app_update" && (
+              <RefreshRunStatusButton runId={run.id} open={openOperations} />
+            )}
           </div>
         )}
       </Card>
+
+      {stand.length > 1 && <StandCard stand={stand} />}
 
       <Card title={items.length === 1 ? "1 item" : `${items.length} items`}>
         {items.length === 0 ? (
@@ -123,6 +140,37 @@ async function RunDetails({ params }: Pick<PageProps<"/acties/[id]">, "params">)
         )}
       </Card>
     </div>
+  );
+}
+
+/** Per environment how its app items stand, e.g. "2 gelukt, 1 aangevraagd". */
+function StandCard({ stand }: { stand: EnvironmentStand[] }) {
+  return (
+    <Card title={`Per omgeving (${stand.length})`}>
+      <ul className="divide-y divide-zinc-100 text-sm">
+        {stand.map((env) => (
+          <li key={env.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span>
+              {env.customerName} /{" "}
+              {env.environmentId ? (
+                <Link
+                  href={`/omgevingen/${env.environmentId}`}
+                  className="font-medium hover:underline"
+                >
+                  {env.environmentName}
+                </Link>
+              ) : (
+                <span className="font-medium">{env.environmentName}</span>
+              )}
+              {env.type === "Production" && (
+                <span className="ml-1 text-xs text-zinc-500">(productie)</span>
+              )}
+            </span>
+            <StatusCounts counts={env.counts} />
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
