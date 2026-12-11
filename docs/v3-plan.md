@@ -19,12 +19,12 @@ AppSource-updates in bulk, over klanten heen. Add-ons zoals Continia en Tasklet 
 
    De bestaande filters blijven.
 4. **Bulkactie "App-updates uitvoeren"** voor de geselecteerde omgevingen.
-   - **Wat**: alle beschikbare AppSource-updates, of alleen de apps van één add-on. Afhankelijkheden worden altijd mee bijgewerkt (`installOrUpdateNeededDependencies`), ook als ze buiten de add-on vallen.
+   - **Wat**: alle beschikbare AppSource-updates, of alleen de apps van één add-on. Afhankelijkheden worden altijd mee bijgewerkt (`installOrUpdateNeededDependencies`), ook als ze buiten de add-on vallen. Met het vinkje "Zonder Microsoft-apps" (standaard uit) sla je de apps van Microsoft over.
    - **Wanneer**: in het updatevenster van elke omgeving (standaard) of meteen.
    - **Voorvertoning per omgeving**: welke apps van welke naar welke versie gaan. Overgeslagen wordt een omgeving die niet actief is, nooit opgehaald is, of niets bij te werken heeft. Overgeslagen wordt ook een app waarvoor de cockpit al een update aanvroeg die nog niet afgerond is.
    - **Bevestiging**: aantallen per klant, productie en sandbox apart, en een vinkje "Ik bevestig de {n} productieomgevingen". Bij "meteen" waarschuwt de cockpit dat gebruikers in productie gestoord kunnen worden.
 5. **Uitvoeren** in pakketjes, zoals bij "BC-update plannen" in bulk:
-   - per omgeving eerst de beschikbare updates opnieuw ophalen en opnieuw plannen;
+   - per omgeving eerst de beschikbare updates opnieuw ophalen en opnieuw plannen; is er intussen een nieuwere versie dan in de voorvertoning, dan neemt de cockpit die en vermeldt dat in de historiek;
    - daarna per app een update aanvragen, in de volgorde van de afhankelijkheden;
    - het resultaat per app en per omgeving bewaren in de run.
 6. **Opvolging en historiek**: een app-update is asynchroon (eerst `scheduled` of `running`). Daarom krijgt de detailpagina van een run:

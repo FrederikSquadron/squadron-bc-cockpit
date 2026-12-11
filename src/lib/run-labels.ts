@@ -18,6 +18,15 @@ export const ITEM_STATUS: Record<RunItemStatus, { label: string; className: stri
   skipped: { label: "overgeslagen", className: "bg-zinc-100 text-zinc-700" },
 };
 
+/** Title of a run: the action, or the bulk action it was started as. */
+export function runTitle(action: RunAction, parameters: unknown): string {
+  const p = (parameters ?? {}) as Record<string, unknown>;
+  if (action === "app_update" && (p.scope === "all" || p.scope === "addOn")) {
+    return "App-updates uitvoeren";
+  }
+  return ACTION_LABELS[action];
+}
+
 /** "15/01/2027" for a calendar date "2027-01-15"; other values as they are. */
 export function formatCalendarDate(value: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(new Date(`${value}T12:00:00Z`)) : value;
@@ -27,7 +36,14 @@ export function formatCalendarDate(value: string): string {
 export function describeRunParameters(action: RunAction, parameters: unknown): string | null {
   const p = (parameters ?? {}) as Record<string, unknown>;
   if (action === "app_update") {
-    return p.useUpdateWindow === false ? "Meteen uitvoeren" : "In het updatevenster";
+    const timing = p.useUpdateWindow === false ? "Meteen uitvoeren" : "In het updatevenster";
+    if (p.scope !== "all" && p.scope !== "addOn") return timing;
+    const scope =
+      p.scope === "addOn"
+        ? `Add-on ${typeof p.addOnName === "string" ? p.addOnName : "?"}`
+        : "Alle beschikbare AppSource-updates";
+    const microsoft = p.excludeMicrosoft === true ? ", zonder Microsoft-apps" : "";
+    return `${scope}${microsoft} · ${timing.toLowerCase()}`;
   }
   if (action === "update_window_set") {
     return formatUpdateWindow(

@@ -28,7 +28,8 @@ function subject(action: RecentAction): string {
     action.action === "app_update" && action.fromVersion && action.targetVersion
       ? ` ${action.fromVersion} → ${action.targetVersion}`
       : "";
-  return `${action.appName ?? "?"}${versions}`;
+  // A bulk app-update item without app: the environment as a whole was skipped.
+  return `${action.appName ?? "—"}${versions}`;
 }
 
 function when(action: RecentAction): string | null {

@@ -4,17 +4,34 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Modal, ProductionConfirm } from "@/components/modal";
 import { Button } from "@/components/ui";
+import type { BulkRunKind } from "@/server/runs/bulk-kind";
 import { pendingBulkItemsAction, retryBulkRunAction } from "../actions";
 import { RunProgress, useBulkRunner, type StartedRun } from "../bulk-runner";
 
-/** Starts a new run with the same choices for the failed environments. */
+/** "3 mislukte omgevingen", "1 app-update", ... */
+function countText(kind: BulkRunKind, count: number, adjective?: string): string {
+  const noun =
+    kind === "appUpdate"
+      ? count === 1
+        ? "app-update"
+        : "app-updates"
+      : count === 1
+        ? "omgeving"
+        : "omgevingen";
+  return [count, adjective, noun].filter(Boolean).join(" ");
+}
+
+/** Starts a new run with the same choices for the failed environments or apps. */
 export function RetryRunButton({
   runId,
+  kind,
   failed,
   production,
 }: {
   runId: string;
+  kind: BulkRunKind;
   failed: number;
+  /** Production environments among the failed items. */
   production: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -27,13 +44,18 @@ export function RetryRunButton({
       )}
       {open && (
         <RunDialog
-          title="Mislukte omgevingen opnieuw proberen"
+          title={
+            kind === "appUpdate"
+              ? "Mislukte app-updates opnieuw proberen"
+              : "Mislukte omgevingen opnieuw proberen"
+          }
           intro={
             <p>
-              Er start een nieuwe run met dezelfde keuzes voor{" "}
-              {failed === 1 ? "1 mislukte omgeving" : `${failed} mislukte omgevingen`}
-              {production > 0 && ` (${production} productie)`}. Elke omgeving wordt eerst opnieuw
-              gecontroleerd; wat niet meer kan, wordt overgeslagen.
+              Er start een nieuwe run met dezelfde keuzes voor {countText(kind, failed, "mislukte")}
+              {production > 0 &&
+                ` (${production === 1 ? "1 productieomgeving" : `${production} productieomgevingen`})`}
+              . Elke omgeving wordt eerst opnieuw gecontroleerd; wat niet meer kan, wordt
+              overgeslagen.
             </p>
           }
           production={production}
@@ -47,7 +69,15 @@ export function RetryRunButton({
 }
 
 /** Processes the items an interrupted run never got to. */
-export function ContinueRunButton({ runId, pending }: { runId: string; pending: number }) {
+export function ContinueRunButton({
+  runId,
+  kind,
+  pending,
+}: {
+  runId: string;
+  kind: BulkRunKind;
+  pending: number;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -61,18 +91,18 @@ export function ContinueRunButton({ runId, pending }: { runId: string; pending: 
           title="Run verder uitvoeren"
           intro={
             <p>
-              {pending === 1 ? "1 omgeving werd" : `${pending} omgevingen werden`} nog niet
-              verwerkt, bijvoorbeeld omdat het venster gesloten werd. Ze worden nu alsnog gepland
-              met de keuzes van deze run.
+              {countText(kind, pending)} {pending === 1 ? "werd" : "werden"} nog niet verwerkt,
+              bijvoorbeeld omdat het venster gesloten werd. Ze worden nu alsnog{" "}
+              {kind === "appUpdate" ? "aangevraagd" : "gepland"} met de keuzes van deze run.
             </p>
           }
           production={0}
           confirmLabel="Verder uitvoeren"
           start={async () => {
-            const items = await pendingBulkItemsAction(runId);
+            const { items, batchSize } = await pendingBulkItemsAction(runId);
             return items.length > 0
-              ? { ok: true as const, runId, items, skipped: [] }
-              : { ok: false as const, message: "Er zijn geen wachtende omgevingen meer." };
+              ? { ok: true as const, runId, items, skipped: [], batchSize }
+              : { ok: false as const, message: "Er is niets meer dat wacht." };
           }}
           onClose={() => setOpen(false)}
         />

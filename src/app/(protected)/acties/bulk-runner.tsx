@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BULK_SCHEDULE_BATCH } from "@/server/runs/bulk-schedule";
-import { completeBulkRunAction, processBulkScheduleItemsAction } from "./actions";
+import { batchByGroup, type StartedBulkRun } from "@/server/runs/bulk-kind";
+import { completeBulkRunAction, processBulkItemsAction } from "./actions";
 
 export type RunResult = { id: string; label: string; status: string; message: string };
 
-export type StartedRun =
-  | { ok: true; runId: string; items: { id: string; label: string }[]; skipped: RunResult[] }
-  | { ok: false; message: string };
+export type StartedRun = StartedBulkRun;
 
 export type RunnerState = {
   phase: "idle" | "running" | "done";
@@ -44,7 +42,7 @@ export function useBulkRunner() {
       return started.message;
     }
 
-    const { runId, items } = started;
+    const { runId, items, batchSize } = started;
     const collected: RunResult[] = [];
     const update = (done: number) =>
       setState({
@@ -55,11 +53,11 @@ export function useBulkRunner() {
         results: [...collected, ...started.skipped],
       });
     update(0);
-    for (let from = 0; from < items.length; from += BULK_SCHEDULE_BATCH) {
-      const batch = items.slice(from, from + BULK_SCHEDULE_BATCH);
+    let done = 0;
+    for (const batch of batchByGroup(items, batchSize)) {
       let batchResults: RunResult[];
       try {
-        batchResults = await processBulkScheduleItemsAction(
+        batchResults = await processBulkItemsAction(
           runId,
           batch.map((item) => item.id),
         );
@@ -69,13 +67,15 @@ export function useBulkRunner() {
       for (const item of batch) {
         collected.push(
           batchResults.find((result) => result.id === item.id) ?? {
-            ...item,
+            id: item.id,
+            label: item.label,
             status: "failed",
-            message: `${FAILED_REQUEST} Controleer in het beheercentrum of de update toch gepland is.`,
+            message: `${FAILED_REQUEST} Controleer in het beheercentrum of de aanvraag toch doorgekomen is.`,
           },
         );
       }
-      update(Math.min(from + BULK_SCHEDULE_BATCH, items.length));
+      done += batch.length;
+      update(done);
     }
     await completeBulkRunAction(runId).catch(() => {});
     setState({
@@ -104,7 +104,7 @@ const STATUS_LABELS: Record<string, string> = {
   pending: "wachtend",
 };
 
-/** Progress line and the result per environment. */
+/** Progress line and the result per item (environment, or app in an environment). */
 export function RunProgress({ state }: { state: RunnerState }) {
   if (state.phase === "idle") return null;
   const counts = state.results.reduce<Record<string, number>>((acc, result) => {

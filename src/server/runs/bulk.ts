@@ -24,6 +24,14 @@ import {
   type PlannedSchedule,
   type VersionOption,
 } from "./bulk-schedule";
+import {
+  bulkAppUpdateParameters,
+  bulkItemLabel,
+  processBulkAppUpdateItems,
+  retryBulkAppUpdateRun,
+} from "./bulk-app-updates";
+import { BULK_APP_UPDATE_BATCH } from "./bulk-app-update";
+import { bulkRunKind, type BulkItemRef, type StartedBulkRun } from "./bulk-kind";
 import { actionErrorMessage } from "./outcome";
 import {
   completeRun,
@@ -129,17 +137,6 @@ export async function previewBulkSchedule(
 // ---------------------------------------------------------------------------------------
 // Start, retry, continue
 
-export type StartedBulkRun =
-  | {
-      ok: true;
-      runId: string;
-      /** Items to process, in batches. */
-      items: { id: string; label: string }[];
-      /** Environments skipped when planning, already final. */
-      skipped: ItemResult[];
-    }
-  | { ok: false; message: string };
-
 async function createBulkScheduleRun(
   user: CurrentUser,
   environmentIds: string[],
@@ -205,7 +202,7 @@ async function createBulkScheduleRun(
   const labels = planned.map(({ env }) => labelOf(env));
   const items = inserted
     .filter((item) => item.status === "pending")
-    .map((item) => ({ id: item.id, label: labels[item.sequence] }));
+    .map((item) => ({ id: item.id, label: labels[item.sequence], group: item.id }));
   const skipped = inserted
     .filter((item) => item.status === "skipped")
     .map((item) => ({
@@ -215,7 +212,7 @@ async function createBulkScheduleRun(
       message: item.errorMessage ?? "",
     }));
   if (items.length === 0) await completeRun(runId);
-  return { ok: true, runId, items, skipped };
+  return { ok: true, runId, items, skipped, batchSize: BULK_SCHEDULE_BATCH };
 }
 
 export type StartBulkSchedule = BulkScheduleParameters & {
@@ -240,18 +237,30 @@ function bulkParameters(run: { action: string; parameters: unknown }) {
   return parsed.success ? parsed.data : null;
 }
 
-/** A new run with the same choices, for the failed environments of a bulk run. */
-export async function retryBulkScheduleRun(
+async function loadRun(runId: string) {
+  if (!isGuid(runId)) return null;
+  const [run] = await db().select().from(bulkRuns).where(eq(bulkRuns.id, runId)).limit(1);
+  return run ?? null;
+}
+
+/** A new run with the same choices, for the failed environments or apps of a bulk run. */
+export async function retryBulkRun(
   user: CurrentUser,
   input: { runId: string; confirmProduction: boolean },
   now: number,
 ): Promise<StartedBulkRun> {
-  if (!isGuid(input.runId)) return { ok: false, message: "Run niet gevonden." };
-  const [run] = await db().select().from(bulkRuns).where(eq(bulkRuns.id, input.runId)).limit(1);
-  const parameters = run ? bulkParameters(run) : null;
-  if (!run || !parameters) {
-    return { ok: false, message: 'Alleen een bulkrun "BC-update plannen" kan opnieuw.' };
+  const run = await loadRun(input.runId);
+  if (!run) return { ok: false, message: "Run niet gevonden." };
+  const appParameters = bulkAppUpdateParameters(run);
+  if (appParameters) {
+    return retryBulkAppUpdateRun(
+      user,
+      { id: run.id, parameters: appParameters },
+      input.confirmProduction,
+    );
   }
+  const parameters = bulkParameters(run);
+  if (!parameters) return { ok: false, message: "Alleen een bulkrun kan opnieuw." };
   const failed = await db()
     .select({ environmentId: bulkRunItems.environmentId })
     .from(bulkRunItems)
@@ -274,18 +283,50 @@ export async function retryBulkScheduleRun(
 }
 
 /** Items of a bulk run that were never processed (e.g. the browser was closed halfway). */
-export async function pendingBulkItems(runId: string): Promise<{ id: string; label: string }[]> {
-  if (!isGuid(runId)) return [];
+export async function pendingBulkItems(
+  runId: string,
+): Promise<{ items: BulkItemRef[]; batchSize: number }> {
+  const run = await loadRun(runId);
+  const kind = run ? bulkRunKind(run) : null;
+  if (!run || !kind) return { items: [], batchSize: 1 };
   const rows = await db()
     .select({
       id: bulkRunItems.id,
+      environmentId: bulkRunItems.environmentId,
       customerName: bulkRunItems.customerName,
-      name: bulkRunItems.environmentName,
+      environmentName: bulkRunItems.environmentName,
+      appName: bulkRunItems.appName,
     })
     .from(bulkRunItems)
-    .where(and(eq(bulkRunItems.runId, runId), eq(bulkRunItems.status, "pending")))
+    .where(and(eq(bulkRunItems.runId, run.id), eq(bulkRunItems.status, "pending")))
     .orderBy(asc(bulkRunItems.sequence));
-  return rows.map((row) => ({ id: row.id, label: labelOf(row) }));
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      label: bulkItemLabel(row),
+      group: kind === "appUpdate" ? (row.environmentId ?? row.id) : row.id,
+    })),
+    batchSize: kind === "appUpdate" ? BULK_APP_UPDATE_BATCH : BULK_SCHEDULE_BATCH,
+  };
+}
+
+/** Processes a few items of a bulk run, whichever bulk action it is. */
+export async function processBulkItems(
+  runId: string,
+  itemIds: string[],
+  now: number,
+): Promise<ItemResult[]> {
+  const run = await loadRun(runId);
+  if (!run) return [];
+  const appParameters = bulkAppUpdateParameters(run);
+  if (appParameters) {
+    return processBulkAppUpdateItems(
+      { id: run.id, parameters: appParameters },
+      itemIds,
+      BULK_APP_UPDATE_BATCH,
+    );
+  }
+  return processBulkScheduleItems(run.id, itemIds, now);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -309,14 +350,14 @@ function successMessage(targetVersion: string, selectedDateTime: Date | null): s
  * environment's update information is fetched again first and the plan is checked on
  * that fresh data; afterwards the new state is stored, so the list shows the new date.
  */
-export async function processBulkScheduleItems(
+async function processBulkScheduleItems(
   runId: string,
   itemIds: string[],
   now: number,
 ): Promise<ItemResult[]> {
   const ids = [...new Set(itemIds)].filter(isGuid).slice(0, BULK_SCHEDULE_BATCH);
-  if (!isGuid(runId) || ids.length === 0) return [];
-  const [run] = await db().select().from(bulkRuns).where(eq(bulkRuns.id, runId)).limit(1);
+  if (ids.length === 0) return [];
+  const run = await loadRun(runId);
   const parameters = run ? bulkParameters(run) : null;
   if (!parameters) return [];
 

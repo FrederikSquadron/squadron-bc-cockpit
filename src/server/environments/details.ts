@@ -25,7 +25,7 @@ export type DetailsSyncResult =
   | { status: "skipped"; environmentId: string; label: string; reason: "not_active" }
   | { status: "error"; environmentId: string; label: string; failure: SyncFailure };
 
-type DetailsTarget = {
+export type DetailsTarget = {
   id: string;
   name: string;
   status: string | null;
@@ -81,7 +81,8 @@ export function toEnvironmentUpdateValues(updates: EnvironmentUpdates) {
   };
 }
 
-async function syncTarget(
+/** Fetches and stores the details of one environment; used by bulk actions too. */
+export async function syncTarget(
   target: DetailsTarget,
   getToken: TokenAcquirer,
 ): Promise<DetailsSyncResult> {

@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
 import { MAX_BULK_ENVIRONMENTS } from "@/server/runs/bulk-schedule";
+import { BulkAppUpdateDialog } from "./bulk-app-update-dialog";
 import { BulkScheduleDialog } from "./bulk-schedule-dialog";
 
 export type SelectableRow = { id: string; type: string; customerId: string };
@@ -88,9 +89,9 @@ export function RowCheckbox({ id, label }: { id: string; label: string }) {
 }
 
 /** Shown when environments are selected: counts and the bulk actions. */
-export function SelectionBar() {
+export function SelectionBar({ addOnId }: { addOnId: string | null }) {
   const { rows, selected, setAll } = useSelection();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"schedule" | "apps" | null>(null);
   if (selected.size === 0) return null;
 
   const chosen = rows.filter((row) => selected.has(row.id));
@@ -105,8 +106,11 @@ export function SelectionBar() {
         geselecteerd bij {customers === 1 ? "1 klant" : `${customers} klanten`}
         {production > 0 && <span className="text-zinc-600"> ({production} productie)</span>}
       </span>
-      <Button type="button" disabled={tooMany} onClick={() => setOpen(true)}>
+      <Button type="button" disabled={tooMany} onClick={() => setOpen("schedule")}>
         BC-update plannen
+      </Button>
+      <Button type="button" disabled={tooMany} onClick={() => setOpen("apps")}>
+        App-updates uitvoeren
       </Button>
       <button
         type="button"
@@ -120,10 +124,17 @@ export function SelectionBar() {
           Selecteer hoogstens {MAX_BULK_ENVIRONMENTS} omgevingen per keer.
         </span>
       )}
-      {open && (
+      {open === "schedule" && (
         <BulkScheduleDialog
           environmentIds={chosen.map((row) => row.id)}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === "apps" && (
+        <BulkAppUpdateDialog
+          environmentIds={chosen.map((row) => row.id)}
+          initialAddOnId={addOnId}
+          onClose={() => setOpen(null)}
         />
       )}
     </div>

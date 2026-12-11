@@ -114,7 +114,7 @@ async function EnvironmentList({ searchParams }: Pick<PageProps<"/omgevingen">, 
           {customerCount === 1 ? "1 klant" : `${customerCount} klanten`}
         </p>
 
-        <SelectionBar />
+        <SelectionBar addOnId={filters.addon ?? null} />
 
         {rows.length === 0 ? (
           <p className="text-sm text-zinc-600">

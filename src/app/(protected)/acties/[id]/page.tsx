@@ -3,15 +3,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
-import {
-  ACTION_LABELS,
-  describeRunParameters,
-  ITEM_STATUS,
-  versionAndDate,
-} from "@/lib/run-labels";
+import { describeRunParameters, ITEM_STATUS, runTitle, versionAndDate } from "@/lib/run-labels";
 import { requireUser } from "@/server/auth/session";
 import type { BulkRunItem } from "@/server/db/schema";
-import { bulkScheduleParametersSchema } from "@/server/runs/bulk-schedule";
+import { bulkRunKind } from "@/server/runs/bulk-kind";
 import { getRun } from "@/server/runs/history";
 import { describeActionError, operationStatusLabel } from "@/server/runs/outcome";
 import { Fact } from "../../omgevingen/[id]/fact";
@@ -38,17 +33,21 @@ async function RunDetails({ params }: Pick<PageProps<"/acties/[id]">, "params">)
   if (!detail) notFound();
   const { run, items, counts, retries } = detail;
 
-  const isBulkSchedule =
-    run.action === "bc_update_schedule" &&
-    bulkScheduleParametersSchema.safeParse(run.parameters).success;
+  const bulkKind = bulkRunKind(run);
   const isApp = run.action === "app_update" || run.action === "app_update_cancel";
   const failedItems = items.filter((item) => item.status === "failed" && item.environmentId);
+  // Several app items can belong to one environment: count environments.
+  const failedProduction = new Set(
+    failedItems
+      .filter((item) => item.environmentType === "Production")
+      .map((item) => item.environmentId),
+  ).size;
   const parameters = describeRunParameters(run.action, run.parameters);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">{ACTION_LABELS[run.action]}</h1>
+        <h1 className="text-2xl font-semibold">{runTitle(run.action, run.parameters)}</h1>
         {parameters && <p className="mt-1 text-zinc-600">{parameters}</p>}
       </div>
 
@@ -67,7 +66,7 @@ async function RunDetails({ params }: Pick<PageProps<"/acties/[id]">, "params">)
           <div className="mt-4 space-y-1 border-t border-zinc-100 pt-4 text-sm">
             {run.retryOfRunId && (
               <p>
-                Nieuwe poging voor de mislukte omgevingen van{" "}
+                Nieuwe poging voor wat mislukte in{" "}
                 <Link href={`/acties/${run.retryOfRunId}`} className="underline">
                   deze run
                 </Link>
@@ -86,21 +85,20 @@ async function RunDetails({ params }: Pick<PageProps<"/acties/[id]">, "params">)
           </div>
         )}
         {/* Always mounted for a bulk run: a dialog stays open after its count drops to 0. */}
-        {isBulkSchedule && (
+        {bulkKind && (
           <div className="mt-4 flex flex-wrap gap-3 border-t border-zinc-100 pt-4 empty:hidden">
             <RetryRunButton
               runId={run.id}
+              kind={bulkKind}
               failed={failedItems.length}
-              production={
-                failedItems.filter((item) => item.environmentType === "Production").length
-              }
+              production={failedProduction}
             />
-            <ContinueRunButton runId={run.id} pending={counts.pending} />
+            <ContinueRunButton runId={run.id} kind={bulkKind} pending={counts.pending} />
           </div>
         )}
       </Card>
 
-      <Card title={items.length === 1 ? "1 omgeving" : `${items.length} items`}>
+      <Card title={items.length === 1 ? "1 item" : `${items.length} items`}>
         {items.length === 0 ? (
           <p className="text-sm text-zinc-600">Deze run heeft geen items.</p>
         ) : (

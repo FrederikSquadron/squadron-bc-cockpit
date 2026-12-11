@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { formatDateTime } from "@/lib/format";
-import { ACTION_LABELS, describeRunParameters } from "@/lib/run-labels";
+import { describeRunParameters, runTitle } from "@/lib/run-labels";
 import { requireUser } from "@/server/auth/session";
 import { listRuns, RUN_LIST_LIMIT, type RunSummary } from "@/server/runs/history";
 import { StatusCounts } from "./status-counts";
@@ -58,7 +58,7 @@ async function RunList() {
                   </td>
                   <td className="px-3 py-2">
                     <Link href={`/acties/${run.id}`} className="font-medium hover:underline">
-                      {ACTION_LABELS[run.action]}
+                      {runTitle(run.action, run.parameters)}
                     </Link>
                     {run.retryOfRunId && (
                       <span className="ml-1 text-xs text-zinc-500">(nieuwe poging)</span>
